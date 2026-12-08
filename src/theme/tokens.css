@@ -1,0 +1,78 @@
+/* Design tokens, taken from design/A · Blocks (Warp-style)-html/Main.dc.html */
+:root {
+  /* Surfaces, darkest to lightest */
+  --bg-titlebar: #0a0c0e;
+  --bg-sidebar: #0b0d10;
+  --bg-app: #0e1013;
+  --bg-block: #13161a;
+  --bg-raised: #16191e;
+  --bg-chip: #1f242c;
+  --bg-toggle-on: #2a2f38;
+
+  /* Borders */
+  --border-subtle: #22262d;
+  --border: #2a2f38;
+  --border-strong: #343a45;
+
+  /* Text */
+  --text: #e6e8eb;
+  --text-bright: #ffffff;
+  --text-secondary: #c4c9d1;
+  --text-output: #b5bbc4;
+  --text-tab: #9aa1ac;
+  --text-muted: #8b93a1;
+  --text-ghost: #5d6573;
+  --link: #9db8ff;
+  --link-hover: #c9d7ff;
+
+  /* Failed block */
+  --error-border: #4a3426;
+  --error-bg: #15130f;
+  --error-pill-bg: #3a2416;
+  --error-text: #ffb38a;
+
+  /* AI card */
+  --ai-border: #2a3550;
+  --ai-bg: #121826;
+  --ai-code-bg: #0c111c;
+  --ai-text: #dce4ff;
+
+  /* Diff */
+  --diff-del: #ff9c9c;
+  --diff-add: #8fe3a8;
+
+  /* Accent (overridden at runtime from settings) */
+  --accent: #7aa2f7;
+  --on-accent: #0b1020;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  /* Type */
+  --font-ui: Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* 16-colour ANSI palette for command output, tuned to the design's palette.
+   Red maps to the design's error orange so failures read the same everywhere. */
+:root {
+  --ansi-0: #1f242c;
+  --ansi-1: #ffb38a;
+  --ansi-2: #8fe3a8;
+  --ansi-3: #f2d38a;
+  --ansi-4: #7aa2f7;
+  --ansi-5: #c4a1ff;
+  --ansi-6: #7dd3e0;
+  --ansi-7: #c4c9d1;
+  --ansi-8: #5d6573;
+  --ansi-9: #ffc9a8;
+  --ansi-10: #b5f0c6;
+  --ansi-11: #fbe3a8;
+  --ansi-12: #9db8ff;
+  --ansi-13: #dcc7ff;
+  --ansi-14: #a6e6ef;
+  --ansi-15: #ffffff;
+}
