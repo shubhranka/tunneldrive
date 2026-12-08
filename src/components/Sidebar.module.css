@@ -60,3 +60,10 @@
 .modelValue {
   color: var(--text);
 }
+
+.empty {
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-ghost);
+}

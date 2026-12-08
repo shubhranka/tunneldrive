@@ -1,4 +1,4 @@
-import { useTerminal } from "../state/terminal";
+import { tabLabel, useTerminal } from "../state/terminal";
 import { PlusIcon } from "./icons";
 import styles from "./TabBar.module.css";
 
@@ -22,7 +22,7 @@ export function TabBar() {
               onClick={() => setActiveTab(tab.id)}
             >
               {active && <span className={styles.dot} />}
-              {tab.title}
+              {tabLabel(tab)}
             </button>
           );
         })}

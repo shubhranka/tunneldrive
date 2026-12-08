@@ -2,10 +2,13 @@ import { useTerminal } from "../state/terminal";
 import type { SidebarItem } from "../types";
 import styles from "./Sidebar.module.css";
 
-function Section({ title, items }: { title: string; items: SidebarItem[] }) {
+type SectionProps = { title: string; items: SidebarItem[]; empty: string };
+
+function Section({ title, items, empty }: SectionProps) {
   return (
     <div className={styles.section}>
       <div className={styles.heading}>{title}</div>
+      {items.length === 0 && <div className={styles.empty}>{empty}</div>}
       {items.map((item) => (
         <button key={item.id} className={styles.item}>
           {item.label}
@@ -22,8 +25,12 @@ export function Sidebar() {
 
   return (
     <nav aria-label="Sessions and workflows" className={styles.sidebar}>
-      <Section title="Workflows" items={workflows} />
-      <Section title="Recent asks" items={recentAsks} />
+      <Section title="Workflows" items={workflows} empty="No saved workflows yet" />
+      <Section
+        title="Recent asks"
+        items={recentAsks}
+        empty="Questions you ask the AI show up here"
+      />
       <div className={styles.spacer} />
       <button className={styles.model}>
         AI model <span className={styles.modelValue}>{aiModel}</span>

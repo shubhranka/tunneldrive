@@ -119,3 +119,8 @@
 .run:hover {
   filter: brightness(1.08);
 }
+.run:disabled {
+  opacity: 0.5;
+  cursor: default;
+  filter: none;
+}

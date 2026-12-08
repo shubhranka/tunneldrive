@@ -1,0 +1,134 @@
+// Connects tabs in the store to PTY sessions in the Rust backend.
+import { inTauri, ptyResize, ptySpawn, ptyWrite, shellContext, type PtyEvent } from "../lib/ipc";
+import { applyPtyEvents } from "../state/blocks";
+import { useTerminal } from "../state/terminal";
+import type { Tab } from "../types";
+
+const started = new Set<string>();
+const contextRequests = new Map<string, number>();
+let size = { cols: 100, rows: 30 };
+
+const getTab = (id: string) => useTerminal.getState().tabs.find((t) => t.id === id);
+const updateTab = (id: string, fn: (tab: Tab) => Tab) => useTerminal.getState().updateTab(id, fn);
+
+function report(error: unknown) {
+  console.error("[TunnelDrive]", error);
+}
+
+// --- Full-screen programs -------------------------------------------------
+
+const ALT_BUFFER_LIMIT = 2 * 1024 * 1024;
+type AltSink = { buffer: string[]; size: number; write?: (data: string) => void };
+const altSinks = new Map<string, AltSink>();
+
+function altSink(tabId: string): AltSink {
+  let sink = altSinks.get(tabId);
+  if (!sink) altSinks.set(tabId, (sink = { buffer: [], size: 0 }));
+  return sink;
+}
+
+function pushAlt(tabId: string, data: string) {
+  const sink = altSink(tabId);
+  if (sink.write) return sink.write(data);
+  // Nobody is watching (background tab): keep the tail. The program redraws
+  // when the terminal is attached and resized.
+  sink.buffer.push(data);
+  sink.size += data.length;
+  while (sink.size > ALT_BUFFER_LIMIT && sink.buffer.length > 1) {
+    sink.size -= sink.buffer.shift()!.length;
+  }
+}
+
+/** Streams a tab's full-screen output into `write`, starting with anything buffered. */
+export function attachAltScreen(tabId: string, write: (data: string) => void): () => void {
+  const sink = altSink(tabId);
+  sink.buffer.forEach(write);
+  sink.buffer = [];
+  sink.size = 0;
+  sink.write = write;
+  return () => {
+    if (sink.write === write) sink.write = undefined;
+  };
+}
+
+// --- Session lifecycle ------------------------------------------------------
+
+function onEvents(tabId: string, events: PtyEvent[]) {
+  const tab = getTab(tabId);
+  if (!tab) return;
+  const wasAlt = tab.altScreen;
+  const result = applyPtyEvents(tab, events, Date.now(), () => crypto.randomUUID());
+  updateTab(tabId, () => result.tab);
+
+  if (result.altData) pushAlt(tabId, result.altData);
+  if (wasAlt && !result.tab.altScreen) {
+    altSinks.delete(tabId);
+    // Give the shell back the block-sized terminal.
+    ptyResize(tabId, size.cols, size.rows).catch(report);
+  }
+  if (result.prompted && result.tab.cwd) refreshContext(tabId, result.tab.cwd);
+  if (result.tab.status === "exited") started.delete(tabId);
+}
+
+function refreshContext(tabId: string, cwd: string) {
+  const seq = (contextRequests.get(tabId) ?? 0) + 1;
+  contextRequests.set(tabId, seq);
+  shellContext(tabId, cwd)
+    .then((context) => {
+      if (contextRequests.get(tabId) === seq) updateTab(tabId, (t) => ({ ...t, context }));
+    })
+    .catch(report);
+}
+
+/** Starts the shell for a tab once; safe to call repeatedly. */
+export function startSession(tabId: string) {
+  if (!inTauri() || started.has(tabId)) return;
+  started.add(tabId);
+  ptySpawn(tabId, size.cols, size.rows, (events) => onEvents(tabId, events))
+    .then((shell) => updateTab(tabId, (t) => ({ ...t, shell })))
+    .catch((error) => {
+      report(error);
+      started.delete(tabId);
+      updateTab(tabId, (t) => ({ ...t, status: "exited" }));
+    });
+}
+
+export function restartSession(tabId: string) {
+  updateTab(tabId, (t) => ({ ...t, status: "starting", altScreen: false }));
+  startSession(tabId);
+}
+
+// --- Input ------------------------------------------------------------------
+
+export function sendInput(tabId: string, data: string) {
+  if (!inTauri()) return;
+  ptyWrite(tabId, data).catch(report);
+}
+
+/** Runs a command at the prompt. */
+export function runCommand(tabId: string, command: string) {
+  const tab = getTab(tabId);
+  if (!tab || tab.status !== "ready") return;
+  useTerminal.getState().pushHistory(command);
+  updateTab(tabId, (t) => ({ ...t, pendingCommand: command }));
+  // Bracketed paste makes zsh and fish insert the text literally, so tabs and
+  // newlines don't trigger completion or run early. bash 3.2 lacks it.
+  const literal = tab.shell === "zsh" || tab.shell === "fish";
+  sendInput(tabId, (literal ? `\x1b[200~${command}\x1b[201~` : command) + "\r");
+}
+
+// --- Size -------------------------------------------------------------------
+
+export function resizeSession(tabId: string, cols: number, rows: number) {
+  if (!inTauri() || !started.has(tabId)) return;
+  ptyResize(tabId, cols, rows).catch(report);
+}
+
+/** Sets the size of the block area; applies to every shell not in full-screen mode. */
+export function setTerminalSize(cols: number, rows: number) {
+  if (cols === size.cols && rows === size.rows) return;
+  size = { cols, rows };
+  for (const tab of useTerminal.getState().tabs) {
+    if (!tab.altScreen) resizeSession(tab.id, cols, rows);
+  }
+}

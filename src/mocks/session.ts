@@ -43,10 +43,25 @@ const apiBlocks: Block[] = [
   },
 ];
 
+export const mockContext: ContextChips = {
+  cwd: "~/acme/api",
+  git: { branch: "main", dirty: 2 },
+  runtime: "node 22.11",
+};
+
+const mockTab = (id: string, title: string, blocks: Block[]): Tab => ({
+  id,
+  title,
+  blocks,
+  status: "ready",
+  context: mockContext,
+  altScreen: false,
+});
+
 export const mockTabs: Tab[] = [
-  { id: "t1", title: "api-server", blocks: apiBlocks },
-  { id: "t2", title: "deploy-prod", blocks: [] },
-  { id: "t3", title: "scratch", blocks: [] },
+  mockTab("t1", "api-server", apiBlocks),
+  mockTab("t2", "deploy-prod", []),
+  mockTab("t3", "scratch", []),
 ];
 
 export const mockWorkflows: SidebarItem[] = [
@@ -59,12 +74,6 @@ export const mockRecentAsks: SidebarItem[] = [
   { id: "r1", label: "Why is port 3000 busy?" },
   { id: "r2", label: "Squash last 3 commits" },
 ];
-
-export const mockContext: ContextChips = {
-  cwd: "~/acme/api",
-  git: { branch: "main", dirty: 2 },
-  runtime: "node 22.11",
-};
 
 export const mockInput = "git commit -am ";
 export const mockSuggestion = '"fix(auth): parse TOKEN_TTL as number"';
