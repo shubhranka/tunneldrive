@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { useTerminal } from "./state/terminal";
@@ -76,5 +76,58 @@ describe("App (design mock)", () => {
     input.setSelectionRange(0, 0);
     fireEvent.keyDown(input, { key: "ArrowUp" });
     expect(input).toHaveValue("old");
+  });
+
+  it("asks the AI and streams the answer with runnable commands", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    const input = screen.getByLabelText("Command or question");
+    fireEvent.change(input, { target: { value: "Why is port 3000 busy?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const answer = screen.getByRole("region", { name: "AI answer: Why is port 3000 busy?" });
+    expect(screen.getByRole("button", { name: "Command" })).toHaveAttribute("aria-pressed", "true");
+    expect(await within(answer).findByText("lsof -i :3000")).toBeInTheDocument();
+    expect(await within(answer).findByRole("button", { name: "Copy answer" })).toBeInTheDocument();
+
+    fireEvent.click(within(answer).getAllByRole("button", { name: "Edit" })[0]);
+    expect(input).toHaveValue("lsof -i :3000");
+  });
+
+  it("attaches the last command with ⌘I and explains it on Enter", () => {
+    render(<App />);
+    fireEvent.keyDown(window, { key: "i", metaKey: true });
+    expect(screen.getByRole("button", { name: "Ask AI" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("About: npm test -- auth")).toBeInTheDocument();
+
+    const input = screen.getByLabelText("Command or question");
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const answer = screen.getByRole("region", { name: /^AI answer: What happened here/ });
+    expect(answer).toHaveTextContent("about npm test -- auth");
+    expect(screen.queryByText("About: npm test -- auth")).not.toBeInTheDocument();
+  });
+
+  it("stops a streaming answer", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    const input = screen.getByLabelText("Command or question");
+    fireEvent.change(input, { target: { value: "hi" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(screen.getByText("Stopped.")).toBeInTheDocument();
+  });
+
+  it("opens AI settings from the sidebar", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /AI model/ }));
+    const dialog = screen.getByRole("dialog", { name: "AI settings" });
+    expect(within(dialog).getByLabelText("Model for answers")).toHaveValue("claude-opus-5-5");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ollama" }));
+    expect(within(dialog).getByLabelText("Server URL")).toHaveValue("http://localhost:11434");
+    expect(within(dialog).queryByLabelText("API key")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /AI model/ })).toHaveTextContent("Ollama");
   });
 });

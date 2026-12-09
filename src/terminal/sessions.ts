@@ -1,5 +1,13 @@
 // Connects tabs in the store to PTY sessions in the Rust backend.
-import { inTauri, ptyResize, ptySpawn, ptyWrite, shellContext, type PtyEvent } from "../lib/ipc";
+import {
+  historyAdd,
+  inTauri,
+  ptyResize,
+  ptySpawn,
+  ptyWrite,
+  shellContext,
+  type PtyEvent,
+} from "../lib/ipc";
 import { applyPtyEvents } from "../state/blocks";
 import { useTerminal } from "../state/terminal";
 import type { Tab } from "../types";
@@ -110,6 +118,7 @@ export function runCommand(tabId: string, command: string) {
   const tab = getTab(tabId);
   if (!tab || tab.status !== "ready") return;
   useTerminal.getState().pushHistory(command);
+  if (inTauri()) historyAdd(command).catch(report);
   updateTab(tabId, (t) => ({ ...t, pendingCommand: command }));
   // Bracketed paste makes zsh and fish insert the text literally, so tabs and
   // newlines don't trigger completion or run early. bash 3.2 lacks it.

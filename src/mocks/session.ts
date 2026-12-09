@@ -1,9 +1,11 @@
 // Mock data reproducing the scenario in the design mockup. Replaced by real
 // PTY sessions in Phase 1 and SQLite-backed lists in Phases 2 and 5.
+import type { SettingsView } from "../lib/ipc";
 import type { Block, ContextChips, SidebarItem, Tab } from "../types";
 
 const apiBlocks: Block[] = [
   {
+    kind: "command",
     id: "b1",
     cwd: "~/acme/api",
     gitBranch: "main",
@@ -19,6 +21,7 @@ const apiBlocks: Block[] = [
     durationMs: 210,
   },
   {
+    kind: "command",
     id: "b2",
     cwd: "~/acme/api",
     gitBranch: "main",
@@ -77,3 +80,32 @@ export const mockRecentAsks: SidebarItem[] = [
 
 export const mockInput = "git commit -am ";
 export const mockSuggestion = '"fix(auth): parse TOKEN_TTL as number"';
+
+export const mockSettings: SettingsView = {
+  settings: {
+    provider: "claude",
+    claude: {
+      baseUrl: "https://api.anthropic.com",
+      fastModel: "claude-haiku-5-5",
+      strongModel: "claude-opus-5-5",
+    },
+    openai: { baseUrl: "https://api.openai.com/v1", fastModel: "gpt-5-mini", strongModel: "gpt-5" },
+    ollama: { baseUrl: "http://localhost:11434", fastModel: "llama3.2", strongModel: "llama3.2" },
+  },
+  keys: { claude: null, openai: null },
+};
+
+/** Streamed in the browser preview, where there is no backend to ask. */
+export const mockAnswer = [
+  "Another process is already listening on port 3000. Find out which one:",
+  "",
+  "```sh",
+  "lsof -i :3000",
+  "```",
+  "",
+  "Then stop it using the **PID** from the second column:",
+  "",
+  "```sh",
+  "kill <pid>",
+  "```",
+].join("\n");

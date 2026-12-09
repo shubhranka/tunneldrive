@@ -1,0 +1,99 @@
+//! Which provider and models to use. Stored as JSON in SQLite; API keys live in
+//! the OS keychain instead (see secrets.rs).
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderKind {
+    #[default]
+    Claude,
+    Openai,
+    Ollama,
+}
+
+impl ProviderKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            ProviderKind::Claude => "Claude",
+            ProviderKind::Openai => "OpenAI",
+            ProviderKind::Ollama => "Ollama",
+        }
+    }
+}
+
+/// Each provider has a fast model (autosuggest, small jobs) and a strong one
+/// (answers, fixes).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderSettings {
+    pub base_url: String,
+    pub fast_model: String,
+    pub strong_model: String,
+}
+
+impl ProviderSettings {
+    fn new(base_url: &str, fast: &str, strong: &str) -> Self {
+        Self {
+            base_url: base_url.into(),
+            fast_model: fast.into(),
+            strong_model: strong.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AiSettings {
+    pub provider: ProviderKind,
+    pub claude: ProviderSettings,
+    pub openai: ProviderSettings,
+    pub ollama: ProviderSettings,
+}
+
+impl Default for AiSettings {
+    fn default() -> Self {
+        Self {
+            provider: ProviderKind::Claude,
+            claude: ProviderSettings::new(
+                "https://api.anthropic.com",
+                "claude-haiku-5-5",
+                "claude-opus-5-5",
+            ),
+            openai: ProviderSettings::new("https://api.openai.com/v1", "gpt-5-mini", "gpt-5"),
+            ollama: ProviderSettings::new("http://localhost:11434", "llama3.2", "llama3.2"),
+        }
+    }
+}
+
+impl AiSettings {
+    pub fn get(&self, kind: ProviderKind) -> &ProviderSettings {
+        match kind {
+            ProviderKind::Claude => &self.claude,
+            ProviderKind::Openai => &self.openai,
+            ProviderKind::Ollama => &self.ollama,
+        }
+    }
+
+    /// Reads stored settings, falling back to defaults for anything missing or unreadable.
+    pub fn from_json(json: Option<&str>) -> Self {
+        json.and_then(|j| serde_json::from_str(j).ok())
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_fields_fall_back_to_defaults() {
+        let s = AiSettings::from_json(Some(r#"{"provider":"ollama"}"#));
+        assert_eq!(s.provider, ProviderKind::Ollama);
+        assert_eq!(s.claude.strong_model, "claude-opus-5-5");
+        assert_eq!(
+            AiSettings::from_json(Some("not json")),
+            AiSettings::default()
+        );
+    }
+}

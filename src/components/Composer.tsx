@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { selectActiveTab, useTerminal } from "../state/terminal";
+import { askAi } from "../terminal/ai";
 import { restartSession, runCommand, sendInput } from "../terminal/sessions";
 import type { InputMode, SessionStatus } from "../types";
 import styles from "./Composer.module.css";
@@ -16,6 +17,11 @@ const PLACEHOLDER: Record<SessionStatus, string> = {
   running: "Type input for the running command…",
   exited: "Shell exited. Press Enter to start a new one.",
 };
+
+/** Asked when ⌘I attaches a command and Enter is pressed without a question. */
+export const EXPLAIN_QUESTION = "What happened here? If something went wrong, how do I fix it?";
+
+const ASK_HINT = "Enter asks · ⌘I attaches the last command · Esc removes it";
 
 const HINT: Record<SessionStatus, string> = {
   starting: "",
@@ -35,14 +41,29 @@ export function Composer() {
   const dismissSuggestion = useTerminal((s) => s.dismissSuggestion);
   const historyPrev = useTerminal((s) => s.historyPrev);
   const historyNext = useTerminal((s) => s.historyNext);
+  const attachment = useTerminal((s) => s.attachment);
+  const setAttachment = useTerminal((s) => s.setAttachment);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const { status } = tab;
 
-  // Keep the composer focused across tab switches and when commands finish.
-  useEffect(() => inputRef.current?.focus(), [tab.id, status]);
+  // Keep the composer focused across tab switches, mode changes and when commands finish.
+  useEffect(() => inputRef.current?.focus(), [tab.id, status, mode, attachment]);
+
+  const attached = tab.blocks.find((b) => b.id === attachment && b.kind === "command");
+  const attachedLabel = attached?.kind === "command" ? attached.command : null;
+
+  const ask = () => {
+    const question = input.trim() || (attachedLabel ? EXPLAIN_QUESTION : "");
+    if (!question) return;
+    askAi(tab.id, question, attachedLabel ? attachment : null);
+    setInput("");
+    setAttachment(null);
+    // The answer's commands have Run buttons; the composer goes back to commands.
+    setMode("cmd");
+  };
 
   const submit = () => {
-    if (mode === "ask") return; // Ask AI arrives in Phase 2.
+    if (mode === "ask") return ask();
     if (status === "exited") return restartSession(tab.id);
     if (status === "running") {
       sendInput(tab.id, input + "\r");
@@ -73,6 +94,9 @@ export function Composer() {
       acceptSuggestion();
     } else if (e.key === "Escape" && suggestion) {
       dismissSuggestion();
+    } else if (e.key === "Escape" && mode === "ask") {
+      if (attachment) setAttachment(null);
+      else setMode("cmd");
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submit();
@@ -87,20 +111,37 @@ export function Composer() {
 
   const context = tab.context;
   const git = context?.git;
-  const placeholder = mode === "ask" ? "Ask anything about your terminal…" : PLACEHOLDER[status];
+  const placeholder =
+    mode === "cmd"
+      ? PLACEHOLDER[status]
+      : attachedLabel
+        ? "Ask about this command, or press Enter to explain it"
+        : "Ask anything about your terminal…";
 
   return (
     <div className={styles.composer}>
-      {context && (
+      {(context || attachedLabel) && (
         <div className={styles.chips}>
-          <span className={`${styles.chip} ${styles.cwd}`}>{context.cwd}</span>
-          {git && (
+          {attachedLabel && (
+            <span className={`${styles.chip} ${styles.attached}`}>
+              About: {attachedLabel}
+              <button
+                aria-label="Remove attached command"
+                className={styles.unattach}
+                onClick={() => setAttachment(null)}
+              >
+                ×
+              </button>
+            </span>
+          )}
+          {context && <span className={`${styles.chip} ${styles.cwd}`}>{context.cwd}</span>}
+          {context && git && (
             <span className={styles.chip}>
               {git.branch}
               {git.dirty > 0 && ` ●${git.dirty}`}
             </span>
           )}
-          {context.runtime && <span className={styles.chip}>{context.runtime}</span>}
+          {context?.runtime && <span className={styles.chip}>{context.runtime}</span>}
         </div>
       )}
 
@@ -142,12 +183,12 @@ export function Composer() {
             </button>
           ))}
         </div>
-        <span className={styles.hint}>{HINT[status]}</span>
+        <span className={styles.hint}>{mode === "ask" ? ASK_HINT : HINT[status]}</span>
         <div className={styles.spacer} />
         <button
           aria-label="Run"
           className={styles.run}
-          disabled={status === "starting"}
+          disabled={mode === "cmd" && status === "starting"}
           onClick={submit}
         >
           <ArrowIcon />

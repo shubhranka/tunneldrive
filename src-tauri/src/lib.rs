@@ -1,7 +1,10 @@
+mod ai;
 mod context;
 mod parser;
 mod pty;
+mod secrets;
 mod shell_integration;
+mod store;
 
 use tauri::Manager;
 
@@ -12,6 +15,11 @@ pub fn run() {
             let dir = app.path().app_cache_dir()?.join("shell-integration");
             shell_integration::install(&dir)?;
             app.manage(pty::PtyManager::new(dir));
+
+            let data = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data)?;
+            app.manage(store::Store::open(&data.join("tunneldrive.db"))?);
+            app.manage(ai::commands::AiManager::new());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -20,6 +28,15 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
             pty::shell_context,
+            store::history_load,
+            store::history_add,
+            store::asks_recent,
+            store::ask_get,
+            ai::commands::ai_ask,
+            ai::commands::ai_cancel,
+            ai::commands::ai_settings_get,
+            ai::commands::ai_settings_set,
+            ai::commands::api_key_set,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -37,6 +37,9 @@
   --ai-code-bg: #0c111c;
   --ai-text: #dce4ff;
 
+  /* Dimmed app behind dialogs */
+  --backdrop: rgb(0 0 0 / 0.55);
+
   /* Diff */
   --diff-del: #ff9c9c;
   --diff-add: #8fe3a8;

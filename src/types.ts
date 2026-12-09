@@ -11,7 +11,9 @@ export type SuggestedFix = {
   diff: DiffLine[];
 };
 
+/** A command run in the shell. */
 export type Block = {
+  kind: "command";
   id: string;
   cwd: string;
   gitBranch?: string;
@@ -27,6 +29,24 @@ export type Block = {
   fix?: SuggestedFix;
 };
 
+export type AiStatus = "streaming" | "done" | "error" | "cancelled";
+
+/** A question to the AI and its streamed answer. */
+export type AiBlock = {
+  kind: "ai";
+  id: string;
+  question: string;
+  /** Markdown, growing while it streams. */
+  answer: string;
+  status: AiStatus;
+  error?: string;
+  model?: string;
+  /** The command the question was about, when one was attached (⌘I). */
+  contextLabel?: string;
+};
+
+export type Entry = Block | AiBlock;
+
 export type ContextChips = {
   cwd: string;
   git?: { branch: string; dirty: number } | null;
@@ -37,7 +57,7 @@ export type Tab = {
   id: string;
   /** Fixed title; when empty the tab is labelled after its cwd. */
   title: string;
-  blocks: Block[];
+  blocks: Entry[];
   status: SessionStatus;
   shell?: ShellKind;
   /** Absolute cwd reported by the shell. */
@@ -50,3 +70,12 @@ export type Tab = {
 };
 
 export type SidebarItem = { id: string; label: string };
+
+export type ProviderKind = "claude" | "openai" | "ollama";
+
+export type ProviderSettings = { baseUrl: string; fastModel: string; strongModel: string };
+
+export type AiSettings = { provider: ProviderKind } & Record<ProviderKind, ProviderSettings>;
+
+/** Where a provider's API key comes from; null when there is none. */
+export type KeySource = "keychain" | "env" | null;

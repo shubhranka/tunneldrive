@@ -13,10 +13,18 @@ export type Applied = {
   prompted: boolean;
 };
 
+/** The newest command block; AI answers may have been added after it. */
+export function lastCommand(tab: Tab): Block | undefined {
+  for (let i = tab.blocks.length - 1; i >= 0; i--) {
+    const b = tab.blocks[i];
+    if (b.kind === "command") return b;
+  }
+}
+
 function updateRunning(tab: Tab, fn: (b: Block) => Block): Tab {
-  const last = tab.blocks[tab.blocks.length - 1];
-  if (!last || last.exitCode !== null) return tab;
-  return { ...tab, blocks: [...tab.blocks.slice(0, -1), fn(last)] };
+  const running = lastCommand(tab);
+  if (!running || running.exitCode !== null) return tab;
+  return { ...tab, blocks: tab.blocks.map((b) => (b === running ? fn(running) : b)) };
 }
 
 function finish(tab: Tab, exitCode: number, now: number): Tab {
@@ -40,6 +48,7 @@ export function applyPtyEvents(
     switch (e.type) {
       case "commandStart": {
         const block: Block = {
+          kind: "command",
           id: newId(),
           cwd: e.cwd?.display ?? tab.context?.cwd ?? "",
           gitBranch: tab.context?.git?.branch,

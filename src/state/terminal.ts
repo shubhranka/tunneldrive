@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import { inTauri } from "../lib/ipc";
+import { inTauri, type SettingsView } from "../lib/ipc";
 import {
   mockInput,
   mockRecentAsks,
+  mockSettings,
   mockSuggestion,
   mockTabs,
   mockWorkflows,
@@ -25,7 +26,11 @@ type TerminalState = {
   /** Position while browsing history with ↑/↓; null when not browsing. */
   historyIndex: number | null;
   accent: string;
-  aiModel: string;
+  /** Command block the next question is about (⌘I); null when none. */
+  attachment: string | null;
+  /** Loaded from the backend; null until then. */
+  ai: SettingsView | null;
+  settingsOpen: boolean;
 
   setActiveTab: (id: string) => void;
   addTab: () => void;
@@ -38,6 +43,9 @@ type TerminalState = {
   historyPrev: () => void;
   historyNext: () => void;
   dismissFix: (blockId: string) => void;
+  setAttachment: (blockId: string | null) => void;
+  setAi: (ai: SettingsView) => void;
+  setSettingsOpen: (open: boolean) => void;
 };
 
 export function newTab(): Tab {
@@ -59,9 +67,11 @@ export const useTerminal = create<TerminalState>((set) => ({
   history: [],
   historyIndex: null,
   accent: ACCENTS[0],
-  aiModel: "Auto",
+  attachment: null,
+  ai: live ? null : mockSettings,
+  settingsOpen: false,
 
-  setActiveTab: (id) => set({ activeTabId: id }),
+  setActiveTab: (id) => set({ activeTabId: id, attachment: null }),
   addTab: () =>
     set((s) => {
       const tab = newTab();
@@ -96,9 +106,14 @@ export const useTerminal = create<TerminalState>((set) => ({
     set((s) => ({
       tabs: s.tabs.map((t) => ({
         ...t,
-        blocks: t.blocks.map((b) => (b.id === blockId ? { ...b, fix: undefined } : b)),
+        blocks: t.blocks.map((b) =>
+          b.id === blockId && b.kind === "command" ? { ...b, fix: undefined } : b,
+        ),
       })),
     })),
+  setAttachment: (attachment) => set({ attachment }),
+  setAi: (ai) => set({ ai }),
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 }));
 
 export const selectActiveTab = (s: TerminalState) =>

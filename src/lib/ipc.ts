@@ -1,6 +1,6 @@
-// Typed wrappers over the Rust commands in src-tauri/src/pty.rs.
+// Typed wrappers over the Rust commands in src-tauri/src (pty.rs, store.rs, ai/commands.rs).
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import type { ContextChips, ShellKind } from "../types";
+import type { AiSettings, ContextChips, KeySource, ProviderKind, ShellKind } from "../types";
 
 export type Cwd = { path: string; display: string };
 
@@ -40,4 +40,76 @@ export function ptyKill(sessionId: string): Promise<void> {
 
 export function shellContext(sessionId: string, cwd: string): Promise<ContextChips> {
   return invoke("shell_context", { sessionId, cwd });
+}
+
+// --- History and saved answers ---------------------------------------------
+
+export function historyLoad(limit: number): Promise<string[]> {
+  return invoke("history_load", { limit });
+}
+
+export function historyAdd(command: string): Promise<void> {
+  return invoke("history_add", { command });
+}
+
+export type AskSummary = { id: string; question: string };
+
+export type SavedAsk = AskSummary & {
+  answer: string;
+  contextLabel: string | null;
+  model: string;
+  createdAt: number;
+};
+
+export function asksRecent(limit: number): Promise<AskSummary[]> {
+  return invoke("asks_recent", { limit });
+}
+
+export function askGet(id: string): Promise<SavedAsk | null> {
+  return invoke("ask_get", { id });
+}
+
+// --- AI -----------------------------------------------------------------------
+
+export type AiEvent =
+  | { type: "started"; provider: string; model: string }
+  | { type: "delta"; text: string }
+  | { type: "done"; ask: AskSummary }
+  /** `discard`: the model declined, so the partial answer shouldn't be shown. */
+  | { type: "error"; message: string; discard: boolean };
+
+export type AskRequest = {
+  id: string;
+  question: string;
+  context: string;
+  contextLabel?: string;
+  shell?: ShellKind;
+};
+
+export function aiAsk(request: AskRequest, onEvents: (event: AiEvent) => void): Promise<void> {
+  const onEvent = new Channel<AiEvent>();
+  onEvent.onmessage = onEvents;
+  return invoke("ai_ask", { request, onEvent });
+}
+
+export function aiCancel(id: string): Promise<void> {
+  return invoke("ai_cancel", { id });
+}
+
+export type SettingsView = {
+  settings: AiSettings;
+  keys: Partial<Record<ProviderKind, KeySource>>;
+};
+
+export function aiSettingsGet(): Promise<SettingsView> {
+  return invoke("ai_settings_get");
+}
+
+export function aiSettingsSet(settings: AiSettings): Promise<void> {
+  return invoke("ai_settings_set", { settings });
+}
+
+/** Stores the key in the keychain; null removes it. */
+export function apiKeySet(provider: ProviderKind, key: string | null): Promise<void> {
+  return invoke("api_key_set", { provider, key });
 }

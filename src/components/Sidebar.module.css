@@ -33,6 +33,9 @@
   font-size: 13px;
   color: var(--text-secondary);
   text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .item:hover {
   background: var(--bg-raised);

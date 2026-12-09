@@ -23,7 +23,7 @@ function Duration({ block }: { block: BlockData }) {
   return <span className={styles.muted}>{formatDuration(Math.max(0, ms))}</span>;
 }
 
-function CopyButton({ label, text }: { label: string; text: () => string }) {
+export function CopyButton({ label, text }: { label: string; text: () => string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;

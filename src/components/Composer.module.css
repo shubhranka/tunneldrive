@@ -33,6 +33,31 @@
   color: var(--accent);
 }
 
+.attached {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  border: 1px solid var(--ai-border);
+  background: var(--ai-bg);
+  color: var(--ai-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unattach {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+}
+.unattach:hover {
+  color: var(--text);
+}
+
 /* The ghost text and the textarea are stacked in one grid cell. The ghost layer
    mirrors the typed text invisibly, so it sets the height (the box grows as
    lines are added) and places the suggestion right after the text. */
