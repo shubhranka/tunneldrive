@@ -460,10 +460,10 @@ describe("App (design mock)", () => {
     afterEach(() => vi.useRealTimers());
 
     const start = (task: string) => {
-      fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
       const input = screen.getByLabelText("Command or question");
       fireEvent.change(input, { target: { value: task } });
-      fireEvent.keyDown(input, { key: "Enter" });
+      fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
       act(() => vi.advanceTimersByTime(500));
     };
     const steps = () => useTerminal.getState().tabs[0].blocks.filter((b) => b.kind === "agent");
@@ -503,6 +503,20 @@ describe("App (design mock)", () => {
       expect(screen.getByText(/the task ends here/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Stop task" })).not.toBeInTheDocument();
       expect(useTerminal.getState().mode).toBe("cmd");
+    });
+
+    it("hands an answer over to the agent", () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+      const input = screen.getByLabelText("Command or question");
+      fireEvent.change(input, { target: { value: "free up port 3000" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      act(() => vi.advanceTimersByTime(5000));
+      const answer = screen.getByRole("region", { name: "AI answer: free up port 3000" });
+      fireEvent.click(within(answer).getByRole("button", { name: "Do it for me" }));
+      act(() => vi.advanceTimersByTime(500));
+      const task = screen.getByRole("region", { name: "Agent task: free up port 3000" });
+      expect(within(task).getByRole("button", { name: "Run" })).toBeInTheDocument();
     });
 
     it("runs safe steps by itself with auto-run on", () => {

@@ -84,7 +84,6 @@ export function CommandPalette() {
         ]
       : []),
     { id: "ask", label: "Ask AI", run: () => state.setMode("ask") },
-    { id: "agent", label: "Start an agent task", run: () => state.setMode("agent") },
     ...(last
       ? [
           {

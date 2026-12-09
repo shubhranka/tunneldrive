@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 import { parseInline, parseMarkdown, shellCommand, type Segment } from "../lib/markdown";
 import { useTerminal } from "../state/terminal";
+import { startAgent } from "../terminal/agent";
 import { cancelAsk } from "../terminal/ai";
 import { runCommand } from "../terminal/sessions";
 import type { AiBlock as AiBlockData } from "../types";
@@ -180,6 +181,18 @@ export const AiBlock = memo(function AiBlock({ block, tabId, canRun }: Props) {
         <p role="alert" className={styles.error}>
           {block.error}
         </p>
+      )}
+      {block.status === "done" && block.answer && (
+        <div className={styles.handoff}>
+          <button
+            className={styles.secondary}
+            title="Start an agent task from this question; each step asks before it runs"
+            onClick={() => startAgent(tabId, block.question, { answer: block.answer })}
+          >
+            <SparkIcon size={13} />
+            Do it for me
+          </button>
+        </div>
       )}
     </section>
   );

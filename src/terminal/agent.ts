@@ -71,8 +71,15 @@ function record(runId: string, message: ChatMessage) {
   transcripts.get(runId)?.push(message);
 }
 
+type AgentStart = {
+  /** Command block the task is about (⌘I). */
+  attachedId?: string | null;
+  /** An AI answer to the same request, handed over with "Do it for me". */
+  answer?: string;
+};
+
 /** Starts an agent task in a tab. */
-export function startAgent(tabId: string, task: string) {
+export function startAgent(tabId: string, task: string, from: AgentStart = {}) {
   const tab = getTab(tabId);
   if (!tab) return;
   const run: AgentRun = {
@@ -84,7 +91,8 @@ export function startAgent(tabId: string, task: string) {
     steps: 0,
   };
   useTerminal.setState((s) => ({ agentRuns: { ...s.agentRuns, [run.id]: run } }));
-  transcripts.set(run.id, [taskMessage(buildContext(tab).context, task)]);
+  const { context } = buildContext(tab, from.attachedId);
+  transcripts.set(run.id, [taskMessage(context, task, from.answer)]);
   nextStep(run.id, task);
 }
 

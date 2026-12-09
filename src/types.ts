@@ -1,4 +1,4 @@
-export type InputMode = "cmd" | "ask" | "agent";
+export type InputMode = "cmd" | "ask";
 
 export type ShellKind = "zsh" | "bash" | "fish" | "other";
 

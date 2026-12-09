@@ -8,11 +8,13 @@ const OUTPUT_CHARS = 6000;
 
 export const MAX_STEPS = 30;
 
-export function taskMessage(context: string, task: string): ChatMessage {
-  const content = context.trim()
-    ? `<terminal_context>\n${context.trim()}\n</terminal_context>\n\nTask: ${task}`
-    : `Task: ${task}`;
-  return { role: "user", content };
+/** The task, after the terminal context and an earlier answer to the same request, if any. */
+export function taskMessage(context: string, task: string, answer?: string): ChatMessage {
+  const parts: string[] = [];
+  if (context.trim()) parts.push(`<terminal_context>\n${context.trim()}\n</terminal_context>`);
+  if (answer?.trim()) parts.push(`<earlier_answer>\n${answer.trim()}\n</earlier_answer>`);
+  parts.push(`Task: ${task}`);
+  return { role: "user", content: parts.join("\n\n") };
 }
 
 /** The model's step as it goes back into the conversation. */

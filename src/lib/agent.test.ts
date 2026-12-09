@@ -8,6 +8,9 @@ describe("agent messages", () => {
       "<terminal_context>\nWorking directory: ~/api\n</terminal_context>\n\nTask: fix the tests",
     );
     expect(taskMessage(" ", "list files").content).toBe("Task: list files");
+    expect(taskMessage("", "free port 3000", "Run lsof -i :3000").content).toBe(
+      "<earlier_answer>\nRun lsof -i :3000\n</earlier_answer>\n\nTask: free port 3000",
+    );
   });
 
   it("replays the model's step as flat JSON", () => {

@@ -241,3 +241,13 @@ button.status:hover {
   line-height: 1.5;
   color: var(--error-text);
 }
+
+.handoff {
+  display: flex;
+}
+.handoff .secondary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
