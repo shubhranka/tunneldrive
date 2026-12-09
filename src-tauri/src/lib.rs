@@ -1,5 +1,6 @@
 mod ai;
 mod context;
+mod fix;
 mod parser;
 mod pty;
 mod secrets;
@@ -34,6 +35,9 @@ pub fn run() {
             store::ask_get,
             ai::commands::ai_ask,
             ai::commands::ai_cancel,
+            ai::commands::ai_fix,
+            ai::commands::fix_apply,
+            ai::commands::fix_undo,
             ai::commands::ai_settings_get,
             ai::commands::ai_settings_set,
             ai::commands::api_key_set,

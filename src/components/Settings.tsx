@@ -169,6 +169,14 @@ export function Settings() {
           <KeyField key={current.kind} provider={current} source={ai.keys[current.kind] ?? null} />
         )}
 
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={draft.autoFix}
+            onChange={(e) => setDraft({ ...draft, autoFix: e.target.checked })}
+          />
+          Suggest a fix when a command fails
+        </label>
         {error && <p className={styles.error}>{error}</p>}
         <div className={styles.actions}>
           <button className={styles.ghost} onClick={close}>

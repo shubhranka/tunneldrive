@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { applyPtyEvents } from "./state/blocks";
 import { useTerminal } from "./state/terminal";
+import { scheduleAutoFix } from "./terminal/fix";
 
 const initial = useTerminal.getState();
 
@@ -177,5 +178,64 @@ describe("App (design mock)", () => {
     fireEvent.change(input, { target: { value: "hi" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByRole("status", { name: "Thinking" })).toBeInTheDocument();
+  });
+
+  it("shows the fix as a diff, applies it and undoes it", async () => {
+    render(<App />);
+    const failed = screen.getByRole("region", { name: "Command block: npm test -- auth, failed" });
+    expect(within(failed).getByText("src/auth/token.ts")).toBeInTheDocument();
+    expect(
+      within(failed).getByText("- const ttl = process.env.TOKEN_TTL ?? 900;"),
+    ).toBeInTheDocument();
+    expect(
+      within(failed).getByText("+ const ttl = Number(process.env.TOKEN_TTL ?? 900);"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(failed).getByRole("button", { name: "Apply fix and rerun" }));
+    expect(await within(failed).findByText(/Applied to src\/auth\/token.ts/)).toBeInTheDocument();
+    expect(useTerminal.getState().tabs[0].pendingCommand).toBe("npm test -- auth");
+    expect(within(failed).getByRole("button", { name: "Run again" })).toBeInTheDocument();
+
+    fireEvent.click(within(failed).getByRole("button", { name: "Undo" }));
+    expect(
+      await within(failed).findByRole("button", { name: "Apply fix and rerun" }),
+    ).toBeInTheDocument();
+  });
+
+  it("explains a failure with an AI answer about the block", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Explain" }));
+    expect(
+      screen.getByRole("region", { name: "AI answer: Why did `npm test -- auth` fail?" }),
+    ).toHaveTextContent("about npm test -- auth");
+  });
+
+  describe("suggesting fixes", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("asks for a fix from the block's actions", () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      fireEvent.click(screen.getByRole("button", { name: "Suggest fix" }));
+      expect(screen.getByRole("status")).toHaveTextContent("Looking for a fix…");
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByText("Suggested fix")).toBeInTheDocument();
+    });
+
+    it("suggests one automatically after a failure when a key is set", () => {
+      const ai = useTerminal.getState().ai!;
+      const auto = (keys: typeof ai.keys, autoFix = true) => {
+        useTerminal.setState({ ai: { settings: { ...ai.settings, autoFix }, keys } });
+        useTerminal.getState().dismissFix("b2");
+        scheduleAutoFix("t1", "b2");
+        act(() => vi.advanceTimersByTime(700));
+        return useTerminal.getState().tabs[0].blocks.find((b) => b.id === "b2");
+      };
+      render(<App />);
+      expect(auto({ claude: null })).not.toHaveProperty("fix.status");
+      expect(auto({ claude: "env" }, false)).not.toHaveProperty("fix.status");
+      expect(auto({ claude: "env" })).toHaveProperty("fix.status", "loading");
+    });
   });
 });

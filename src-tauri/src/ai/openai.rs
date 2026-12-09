@@ -18,10 +18,14 @@ impl AiProvider for OpenAi {
     fn request(&self, client: &Client, req: &ChatRequest) -> RequestBuilder {
         let mut messages = vec![json!({ "role": "system", "content": req.system })];
         messages.extend(req.messages.iter().map(|m| json!(m)));
+        let mut body = json!({ "model": req.model, "stream": true, "messages": messages });
+        if req.json {
+            body["response_format"] = json!({ "type": "json_object" });
+        }
         client
             .post(format!("{}/chat/completions", self.base_url))
             .bearer_auth(&self.api_key)
-            .json(&json!({ "model": req.model, "stream": true, "messages": messages }))
+            .json(&body)
     }
 
     fn decoder(&self) -> Box<dyn Decoder> {

@@ -1,7 +1,21 @@
 // Mock data reproducing the scenario in the design mockup. Replaced by real
 // PTY sessions in Phase 1 and SQLite-backed lists in Phases 2 and 5.
 import type { SettingsView } from "../lib/ipc";
-import type { Block, ContextChips, SidebarItem, Tab } from "../types";
+import type { Block, ContextChips, SidebarItem, SuggestedFix, Tab } from "../types";
+
+export const mockFix: SuggestedFix = {
+  explanation:
+    "TOKEN_TTL is read from the environment as a string, so the strict equality check fails. Parse it once when config loads.",
+  edits: [
+    {
+      path: "src/auth/token.ts",
+      old: "const ttl = process.env.TOKEN_TTL ?? 900;",
+      new: "const ttl = Number(process.env.TOKEN_TTL ?? 900);",
+    },
+  ],
+  command: "npm test -- auth",
+  note: null,
+};
 
 const apiBlocks: Block[] = [
   {
@@ -35,14 +49,7 @@ const apiBlocks: Block[] = [
     ].join("\n"),
     exitCode: 1,
     durationMs: 4800,
-    fix: {
-      explanation:
-        "TOKEN_TTL is read from the environment as a string, so the strict equality check fails. Parse it once when config loads.",
-      diff: [
-        { kind: "del", text: "const ttl = process.env.TOKEN_TTL ?? 900;" },
-        { kind: "add", text: "const ttl = Number(process.env.TOKEN_TTL ?? 900);" },
-      ],
-    },
+    fix: { status: "ready", fix: mockFix },
   },
 ];
 
@@ -84,6 +91,7 @@ export const mockSuggestion = '"fix(auth): parse TOKEN_TTL as number"';
 export const mockSettings: SettingsView = {
   settings: {
     provider: "claude",
+    autoFix: true,
     claude: {
       baseUrl: "https://api.anthropic.com",
       fastModel: "claude-haiku-5-5",

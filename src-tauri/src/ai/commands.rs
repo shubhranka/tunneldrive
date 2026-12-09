@@ -1,12 +1,16 @@
 //! Tauri commands for asking the AI and managing its settings.
 
 use super::{AiError, AiSettings, ChatRequest, ProviderKind, prompt, provider, stream_chat};
+use crate::fix::{self, Edit, Fix};
 use crate::secrets::{self, KeySource};
 use crate::store::{Ask, AskSummary, Store, now_ms};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use tauri::async_runtime::{self, JoinHandle};
 use tauri::ipc::Channel;
@@ -33,6 +37,21 @@ impl AiManager {
             tasks: Mutex::default(),
         }
     }
+}
+
+/// Runs `task` in the background, cancellable with `ai_cancel(id)`.
+fn track(app: &AppHandle, id: String, task: impl Future<Output = ()> + Send + 'static) {
+    let ai = app.state::<AiManager>();
+    // Hold the lock while spawning so the task can't finish and deregister
+    // before it is registered.
+    let mut tasks = ai.tasks.lock().unwrap();
+    let app = app.clone();
+    let key = id.clone();
+    let handle = async_runtime::spawn(async move {
+        task.await;
+        app.state::<AiManager>().tasks.lock().unwrap().remove(&key);
+    });
+    tasks.insert(id, handle);
 }
 
 fn load_settings(store: &Store) -> AiSettings {
@@ -97,11 +116,9 @@ pub fn ai_ask(
     let model = settings.get(settings.provider).strong_model.clone();
     let client = ai.client.clone();
     let id = request.id.clone();
+    let store_app = app.clone();
 
-    // Hold the lock while spawning so the task can't finish and deregister
-    // before it is registered.
-    let mut tasks = ai.tasks.lock().unwrap();
-    let task = async_runtime::spawn(async move {
+    track(&app, id, async move {
         let _ = on_event.send(AiEvent::Started {
             provider: provider.name().into(),
             model: model.clone(),
@@ -112,6 +129,7 @@ pub fn ai_ask(
             model: &model,
             system: &system,
             messages: &messages,
+            json: false,
         };
         let mut answer = String::new();
         let result = stream_chat(provider.as_ref(), &client, &req, |text| {
@@ -130,7 +148,7 @@ pub fn ai_ask(
                     model,
                     created_at: now_ms(),
                 };
-                if let Err(e) = app.state::<Store>().ask_save(&ask) {
+                if let Err(e) = store_app.state::<Store>().ask_save(&ask) {
                     eprintln!("[TunnelDrive] saving ask: {e}");
                 }
                 AiEvent::Done {
@@ -146,13 +164,124 @@ pub fn ai_ask(
             },
         };
         let _ = on_event.send(event);
-        app.state::<AiManager>()
-            .tasks
-            .lock()
-            .unwrap()
-            .remove(&request.id);
     });
-    tasks.insert(id, task);
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FixRequest {
+    pub id: String,
+    /// Terminal context with the failed command attached.
+    pub context: String,
+    /// The failed command and its output, searched for file names.
+    pub mentions: String,
+    /// Absolute directory the command ran in; edits must stay inside it.
+    pub cwd: String,
+    pub shell: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum FixEvent {
+    Started { provider: String, model: String },
+    Done { fix: Fix },
+    Error { message: String },
+}
+
+async fn suggest_fix(
+    provider: &dyn super::AiProvider,
+    client: &Client,
+    model: &str,
+    request: FixRequest,
+) -> Result<Fix, String> {
+    let cwd = PathBuf::from(&request.cwd);
+    let (files_cwd, mentions) = (cwd.clone(), request.mentions);
+    let files = async_runtime::spawn_blocking(move || fix::file_context(&mentions, &files_cwd))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let system = prompt::fix_system(request.shell.as_deref().unwrap_or("zsh"));
+    let messages = [prompt::fix_message(&request.context, &files)];
+    let req = ChatRequest {
+        model,
+        system: &system,
+        messages: &messages,
+        json: true,
+    };
+    let mut answer = String::new();
+    stream_chat(provider, client, &req, |text| answer.push_str(text))
+        .await
+        .map_err(|e| e.message().to_string())?;
+    let fix = fix::parse(&answer)?;
+    async_runtime::spawn_blocking(move || fix::validate(fix, &cwd))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn ai_fix(
+    app: AppHandle,
+    ai: State<AiManager>,
+    store: State<Store>,
+    request: FixRequest,
+    on_event: Channel<FixEvent>,
+) {
+    let settings = load_settings(&store);
+    let provider = match provider(&settings) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = on_event.send(FixEvent::Error {
+                message: e.message().to_string(),
+            });
+            return;
+        }
+    };
+    let model = settings.get(settings.provider).strong_model.clone();
+    let client = ai.client.clone();
+    track(&app, request.id.clone(), async move {
+        let _ = on_event.send(FixEvent::Started {
+            provider: provider.name().into(),
+            model: model.clone(),
+        });
+        let event = match suggest_fix(provider.as_ref(), &client, &model, request).await {
+            Ok(fix) => FixEvent::Done { fix },
+            Err(message) => FixEvent::Error { message },
+        };
+        let _ = on_event.send(event);
+    });
+}
+
+fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("backups"))
+}
+
+/// Applies a fix's edits; returns the id of the backup `fix_undo` restores.
+#[tauri::command]
+pub async fn fix_apply(app: AppHandle, cwd: String, edits: Vec<Edit>) -> Result<String, String> {
+    static SEQ: AtomicU32 = AtomicU32::new(0);
+    let backups = backups_dir(&app)?;
+    let id = format!("{}-{}", now_ms(), SEQ.fetch_add(1, Ordering::Relaxed));
+    async_runtime::spawn_blocking(move || {
+        fix::apply(PathBuf::from(cwd).as_path(), &edits, &backups, &id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn fix_undo(app: AppHandle, backup: String) -> Result<(), String> {
+    let backups = backups_dir(&app)?;
+    async_runtime::spawn_blocking(move || fix::undo(&backups, &backup))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

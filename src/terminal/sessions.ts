@@ -9,9 +9,10 @@ import {
   shellContext,
   type PtyEvent,
 } from "../lib/ipc";
-import { applyPtyEvents } from "../state/blocks";
+import { applyPtyEvents, lastCommand } from "../state/blocks";
 import { useTerminal } from "../state/terminal";
 import { cancelAsk } from "./ai";
+import { cancelTabFixes, scheduleAutoFix } from "./fix";
 import type { Tab } from "../types";
 
 // Running shells call back into this module and the reducer it uses, so a hot
@@ -71,8 +72,14 @@ function onEvents(tabId: string, events: PtyEvent[]) {
   const tab = getTab(tabId);
   if (!tab) return;
   const wasAlt = tab.altScreen;
+  const before = lastCommand(tab);
   const result = applyPtyEvents(tab, events, Date.now(), () => crypto.randomUUID());
   updateTab(tabId, () => result.tab);
+
+  const after = lastCommand(result.tab);
+  const justFinished =
+    after && after.exitCode !== null && (before?.id !== after.id || before.exitCode === null);
+  if (justFinished && after.exitCode !== 0) scheduleAutoFix(tabId, after.id);
 
   if (result.altData) pushAlt(tabId, result.altData);
   if (wasAlt && !result.tab.altScreen) {
@@ -116,6 +123,7 @@ export function restartSession(tabId: string) {
 export function closeSession(tabId: string) {
   const tab = getTab(tabId);
   tab?.blocks.forEach((b) => b.kind === "ai" && b.status === "streaming" && cancelAsk(tabId, b.id));
+  cancelTabFixes(tabId);
   if (started.has(tabId)) ptyKill(tabId).catch(report);
   started.delete(tabId);
   altSinks.delete(tabId);

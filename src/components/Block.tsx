@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { formatDuration } from "../lib/format";
 import { normalizeOutput, plainOutput } from "../lib/output";
 import { useNow } from "../lib/useNow";
+import { suggestFix } from "../terminal/fix";
 import { runCommand } from "../terminal/sessions";
 import type { Block as BlockData } from "../types";
 import { AnsiText } from "./AnsiText";
@@ -59,6 +60,11 @@ export const Block = memo(function Block({ block, tabId, canRerun }: Props) {
           {block.output && (
             <CopyButton label="Copy output" text={() => plainOutput(block.output)} />
           )}
+          {failed && !block.fix && (
+            <button className={styles.action} onClick={() => suggestFix(tabId, block.id)}>
+              Suggest fix
+            </button>
+          )}
           {canRerun && (
             <button className={styles.action} onClick={() => runCommand(tabId, block.command)}>
               Rerun
@@ -74,7 +80,7 @@ export const Block = memo(function Block({ block, tabId, canRerun }: Props) {
           <AnsiText text={output} />
         </pre>
       )}
-      {block.fix && <SuggestedFix blockId={block.id} fix={block.fix} />}
+      {block.fix && <SuggestedFix tabId={tabId} block={block} fix={block.fix} canRun={canRerun} />}
     </section>
   );
 });

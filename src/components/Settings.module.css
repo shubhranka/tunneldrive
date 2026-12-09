@@ -98,6 +98,17 @@
   color: var(--diff-add);
 }
 
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.check input {
+  accent-color: var(--accent);
+}
+
 .help {
   color: var(--text-ghost);
 }

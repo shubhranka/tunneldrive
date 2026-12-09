@@ -31,6 +31,8 @@ pub struct ChatRequest<'a> {
     pub model: &'a str,
     pub system: &'a str,
     pub messages: &'a [Message],
+    /// Ask for a JSON object (providers without a JSON mode rely on the prompt).
+    pub json: bool,
 }
 
 /// One decoded piece of a streamed answer.

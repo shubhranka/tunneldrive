@@ -51,6 +51,7 @@ export function applyPtyEvents(
           kind: "command",
           id: newId(),
           cwd: e.cwd?.display ?? tab.context?.cwd ?? "",
+          cwdPath: e.cwd?.path ?? tab.cwd,
           gitBranch: tab.context?.git?.branch,
           command: e.command ?? tab.pendingCommand ?? "",
           source: tab.pendingSource,

@@ -135,6 +135,7 @@ mod tests {
         };
         let body = |model: &str| {
             let req = ChatRequest {
+                json: false,
                 model,
                 system: "s",
                 messages: &[],

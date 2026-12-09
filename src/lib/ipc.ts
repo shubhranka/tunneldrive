@@ -1,6 +1,14 @@
 // Typed wrappers over the Rust commands in src-tauri/src (pty.rs, store.rs, ai/commands.rs).
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
-import type { AiSettings, ContextChips, KeySource, ProviderKind, ShellKind } from "../types";
+import type {
+  AiSettings,
+  ContextChips,
+  FileEdit,
+  KeySource,
+  ProviderKind,
+  ShellKind,
+  SuggestedFix,
+} from "../types";
 
 export type Cwd = { path: string; display: string };
 
@@ -94,6 +102,36 @@ export function aiAsk(request: AskRequest, onEvents: (event: AiEvent) => void): 
 
 export function aiCancel(id: string): Promise<void> {
   return invoke("ai_cancel", { id });
+}
+
+export type FixEvent =
+  | { type: "started"; provider: string; model: string }
+  | { type: "done"; fix: SuggestedFix }
+  | { type: "error"; message: string };
+
+export type FixRequest = {
+  id: string;
+  context: string;
+  /** The failed command and its output; files named in it are shown to the model. */
+  mentions: string;
+  /** Absolute directory the command ran in. */
+  cwd: string;
+  shell?: ShellKind;
+};
+
+export function aiFix(request: FixRequest, onEvents: (event: FixEvent) => void): Promise<void> {
+  const onEvent = new Channel<FixEvent>();
+  onEvent.onmessage = onEvents;
+  return invoke("ai_fix", { request, onEvent });
+}
+
+/** Writes the edits after backing up the files; resolves to the backup id. */
+export function fixApply(cwd: string, edits: FileEdit[]): Promise<string> {
+  return invoke("fix_apply", { cwd, edits });
+}
+
+export function fixUndo(backup: string): Promise<void> {
+  return invoke("fix_undo", { backup });
 }
 
 export type SettingsView = {

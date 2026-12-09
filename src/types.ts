@@ -6,16 +6,37 @@ export type SessionStatus = "starting" | "ready" | "running" | "exited";
 
 export type DiffLine = { kind: "add" | "del" | "ctx"; text: string };
 
+/** Replaces `old` (exact text, found once) with `new`; an empty `old` creates the file. */
+export type FileEdit = { path: string; old: string; new: string };
+
 export type SuggestedFix = {
   explanation: string;
-  diff: DiffLine[];
+  edits: FileEdit[];
+  /** What to run after the edits (often the failed command again). */
+  command: string | null;
+  /** Why suggested edits were dropped. */
+  note: string | null;
 };
+
+export type FixState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | {
+      status: "ready";
+      fix: SuggestedFix;
+      applying?: boolean;
+      /** Backup id once the edits are written; Undo restores it. */
+      backup?: string;
+      applyError?: string;
+    };
 
 /** A command run in the shell. */
 export type Block = {
   kind: "command";
   id: string;
   cwd: string;
+  /** Absolute cwd, when the shell reported it. */
+  cwdPath?: string;
   gitBranch?: string;
   command: string;
   /** Raw output, may contain ANSI escape sequences and carriage returns. */
@@ -26,7 +47,7 @@ export type Block = {
   exitCode: number | null;
   startedAt?: number;
   durationMs?: number;
-  fix?: SuggestedFix;
+  fix?: FixState;
   /** Set when the command was run from an AI answer: "<ai block id>:<segment index>". */
   source?: string;
 };
@@ -79,7 +100,10 @@ export type ProviderKind = "claude" | "openai" | "ollama";
 
 export type ProviderSettings = { baseUrl: string; fastModel: string; strongModel: string };
 
-export type AiSettings = { provider: ProviderKind } & Record<ProviderKind, ProviderSettings>;
+export type AiSettings = { provider: ProviderKind; autoFix: boolean } & Record<
+  ProviderKind,
+  ProviderSettings
+>;
 
 /** Where a provider's API key comes from; null when there is none. */
 export type KeySource = "keychain" | "env" | null;

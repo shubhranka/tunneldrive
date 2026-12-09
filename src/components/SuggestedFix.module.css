@@ -24,7 +24,33 @@
   color: var(--text-secondary);
 }
 
+.file {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tag {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ai-border);
+  color: var(--ai-text);
+}
+
 .diff {
+  margin: 0;
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.6;
@@ -65,8 +91,12 @@
   color: var(--on-accent);
   font-weight: 600;
 }
-.primary:hover {
+.primary:hover:not(:disabled) {
   filter: brightness(1.08);
+}
+.primary:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .secondary {
@@ -85,4 +115,91 @@
 }
 .ghost:hover {
   color: var(--text-secondary);
+}
+
+.compact {
+  flex-direction: row;
+  align-items: center;
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.note,
+.applied,
+.error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.note {
+  color: var(--text-muted);
+}
+.applied {
+  color: var(--text-secondary);
+}
+.error {
+  color: var(--error-text);
+}
+
+.command {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.command code {
+  font-family: var(--font-mono);
+  color: var(--ai-text);
+  background: var(--ai-code-bg);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+}
+
+.link {
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
+.spinner {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border: 2px solid var(--ai-border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes fade {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: fade 1.6s ease-in-out infinite;
+  }
 }

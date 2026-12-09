@@ -17,9 +17,13 @@ impl AiProvider for Ollama {
     fn request(&self, client: &Client, req: &ChatRequest) -> RequestBuilder {
         let mut messages = vec![json!({ "role": "system", "content": req.system })];
         messages.extend(req.messages.iter().map(|m| json!(m)));
+        let mut body = json!({ "model": req.model, "stream": true, "messages": messages });
+        if req.json {
+            body["format"] = json!("json");
+        }
         client
             .post(format!("{}/api/chat", self.base_url))
-            .json(&json!({ "model": req.model, "stream": true, "messages": messages }))
+            .json(&body)
     }
 
     fn decoder(&self) -> Box<dyn Decoder> {
