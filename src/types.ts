@@ -100,10 +100,11 @@ export type ProviderKind = "claude" | "openai" | "ollama";
 
 export type ProviderSettings = { baseUrl: string; fastModel: string; strongModel: string };
 
-export type AiSettings = { provider: ProviderKind; autoFix: boolean } & Record<
-  ProviderKind,
-  ProviderSettings
->;
+export type AiSettings = {
+  provider: ProviderKind;
+  autoFix: boolean;
+  autosuggest: boolean;
+} & Record<ProviderKind, ProviderSettings>;
 
 /** Where a provider's API key comes from; null when there is none. */
 export type KeySource = "keychain" | "env" | null;

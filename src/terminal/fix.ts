@@ -7,7 +7,7 @@ import { mockFix } from "../mocks/session";
 import { lastCommand } from "../state/blocks";
 import { useTerminal } from "../state/terminal";
 import type { Block, FixState } from "../types";
-import { askAi } from "./ai";
+import { aiUsable, askAi } from "./ai";
 import { runCommand } from "./sessions";
 
 /** Wait after a failure, so a burst of failures only asks about the last one. */
@@ -93,10 +93,8 @@ export function suggestFix(tabId: string, blockId: string) {
 
 function canAutoFix(block: Block): boolean {
   const { ai } = useTerminal.getState();
-  if (!ai?.settings.autoFix) return false;
   // Without a key every failure would just say "add your key".
-  const provider = ai.settings.provider;
-  if (provider !== "ollama" && !ai.keys[provider]) return false;
+  if (!ai?.settings.autoFix || !aiUsable()) return false;
   return (
     block.exitCode !== null &&
     block.exitCode !== 0 &&

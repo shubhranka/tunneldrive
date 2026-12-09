@@ -125,6 +125,29 @@ export function aiFix(request: FixRequest, onEvents: (event: FixEvent) => void):
   return invoke("ai_fix", { request, onEvent });
 }
 
+export type SuggestEvent =
+  /** `suggestion` continues the input; null when the model had nothing to add. */
+  { type: "done"; suggestion: string | null } | { type: "error"; message: string };
+
+export type SuggestRequest = {
+  id: string;
+  input: string;
+  context: string;
+  /** Absolute cwd, for the diff behind a `git commit` message. */
+  cwd?: string;
+  sessionId?: string;
+  shell?: ShellKind;
+};
+
+export function aiSuggest(
+  request: SuggestRequest,
+  onEvents: (event: SuggestEvent) => void,
+): Promise<void> {
+  const onEvent = new Channel<SuggestEvent>();
+  onEvent.onmessage = onEvents;
+  return invoke("ai_suggest", { request, onEvent });
+}
+
 /** Writes the edits after backing up the files; resolves to the backup id. */
 export function fixApply(cwd: string, edits: FileEdit[]): Promise<string> {
   return invoke("fix_apply", { cwd, edits });

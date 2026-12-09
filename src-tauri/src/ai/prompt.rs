@@ -57,6 +57,39 @@ pub fn fix_message(context: &str, files: &str) -> Message {
     }
 }
 
+/// For autosuggest; the answer is read by `suggest::completion`.
+pub fn suggest_system(shell: &str) -> String {
+    format!(
+        "You complete shell commands as the user types them in TunnelDrive, a terminal app. They \
+work in a {shell} shell on {os}. You get where they are, their recent commands and the start of a \
+command. Reply with only the complete command on one line, beginning with exactly what they typed: \
+no explanation, no code fences, no quotes around it.
+
+- Complete it the way they most likely mean it, using the context; prefer short, common forms.
+- For `git commit`, write a concise commit message in the style of their recent commits (or a \
+conventional one, like fix(auth): parse TOKEN_TTL as number) that describes the diff.
+- Never complete into a destructive command.
+- If nothing sensible completes it, reply with exactly what they typed.",
+        os = os_name(),
+    )
+}
+
+/// The context, the diff a commit would include (if any) and the typed text.
+pub fn suggest_message(context: &str, diff: Option<&str>, input: &str) -> Message {
+    let mut content = format!(
+        "<terminal_context>\n{}\n</terminal_context>",
+        context.trim()
+    );
+    if let Some(diff) = diff {
+        content.push_str(&format!("\n\n<diff>\n{}\n</diff>", diff.trim_end()));
+    }
+    content.push_str(&format!("\n\nComplete this command:\n{input}"));
+    Message {
+        role: Role::User,
+        content,
+    }
+}
+
 fn os_name() -> &'static str {
     match std::env::consts::OS {
         "macos" => "macOS",
@@ -94,5 +127,15 @@ mod tests {
             "<terminal_context>\ncwd: ~/api\n</terminal_context>\n\nwhy?"
         );
         assert_eq!(user_message("  ", "why?").content, "why?");
+    }
+
+    #[test]
+    fn puts_the_diff_before_the_typed_command() {
+        let m = suggest_message("cwd: ~/api", Some("+fix\n"), "git commit -m ");
+        assert_eq!(
+            m.content,
+            "<terminal_context>\ncwd: ~/api\n</terminal_context>\n\n<diff>\n+fix\n</diff>\n\n\
+Complete this command:\ngit commit -m "
+        );
     }
 }

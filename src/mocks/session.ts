@@ -92,6 +92,7 @@ export const mockSettings: SettingsView = {
   settings: {
     provider: "claude",
     autoFix: true,
+    autosuggest: true,
     claude: {
       baseUrl: "https://api.anthropic.com",
       fastModel: "claude-haiku-5-5",

@@ -138,6 +138,14 @@ export function loadSaved() {
   refreshSettings();
 }
 
+/** Whether the chosen provider can answer: it has an API key, or needs none (Ollama). */
+export function aiUsable(): boolean {
+  const { ai } = useTerminal.getState();
+  if (!ai) return false;
+  const { provider } = ai.settings;
+  return provider === "ollama" || !!ai.keys[provider];
+}
+
 export function refreshSettings() {
   return aiSettingsGet()
     .then((ai) => useTerminal.getState().setAi(ai))

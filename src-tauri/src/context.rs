@@ -30,31 +30,62 @@ pub fn display_path(path: &str, home: Option<&Path>) -> String {
     path.into()
 }
 
-/// Gathers context for `cwd`, running tools with the shell's `PATH` when known.
-pub fn gather(cwd: &str, path_env: Option<&str>) -> ShellContext {
-    let run = |program: &str, args: &[&str]| -> Option<String> {
-        let mut cmd = Command::new(program);
-        cmd.args(args).current_dir(cwd);
-        if let Some(p) = path_env {
-            cmd.env("PATH", p);
-        }
-        let out = cmd.output().ok()?;
-        out.status
-            .success()
-            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-    };
+/// Runs a tool in `cwd` with the shell's `PATH` when known; its stdout on success.
+fn run(program: &str, args: &[&str], cwd: &str, path_env: Option<&str>) -> Option<String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args).current_dir(cwd);
+    if let Some(p) = path_env {
+        cmd.env("PATH", p);
+    }
+    let out = cmd.output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
 
-    let git = run("git", &["status", "--porcelain=v2", "--branch"])
-        .as_deref()
-        .and_then(parse_git_status);
-    let runtime = detect_runtime(Path::new(cwd))
-        .and_then(|(tool, args)| run(tool, args).and_then(|out| format_runtime(tool, &out)));
+/// Gathers context for `cwd`.
+pub fn gather(cwd: &str, path_env: Option<&str>) -> ShellContext {
+    let git = run(
+        "git",
+        &["status", "--porcelain=v2", "--branch"],
+        cwd,
+        path_env,
+    )
+    .as_deref()
+    .and_then(parse_git_status);
+    let runtime = detect_runtime(Path::new(cwd)).and_then(|(tool, args)| {
+        run(tool, args, cwd, path_env).and_then(|out| format_runtime(tool, &out))
+    });
 
     ShellContext {
         cwd: display_path(cwd, std::env::home_dir().as_deref()),
         git,
         runtime,
     }
+}
+
+/// The changes a commit would include: everything tracked with `all` (`git commit -a`),
+/// otherwise what's staged. Cut to `max` bytes at a line break; None when empty.
+pub fn git_diff(cwd: &str, path_env: Option<&str>, all: bool, max: usize) -> Option<String> {
+    let args: &[&str] = if all {
+        &["diff", "--no-color", "HEAD"]
+    } else {
+        &["diff", "--no-color", "--cached"]
+    };
+    let diff = run("git", args, cwd, path_env)?;
+    if diff.trim().is_empty() {
+        return None;
+    }
+    if diff.len() <= max {
+        return Some(diff);
+    }
+    let mut end = max;
+    while !diff.is_char_boundary(end) {
+        end -= 1;
+    }
+    let cut = &diff[..end];
+    let cut = cut.rfind('\n').map_or(cut, |i| &cut[..i]);
+    Some(format!("{cut}\n[…diff trimmed]"))
 }
 
 fn parse_git_status(out: &str) -> Option<GitInfo> {

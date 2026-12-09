@@ -2,8 +2,10 @@
 
 use super::{AiError, AiSettings, ChatRequest, ProviderKind, prompt, provider, stream_chat};
 use crate::fix::{self, Edit, Fix};
+use crate::pty::PtyManager;
 use crate::secrets::{self, KeySource};
 use crate::store::{Ask, AskSummary, Store, now_ms};
+use crate::{context, suggest};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -251,6 +253,101 @@ pub fn ai_fix(
             Ok(fix) => FixEvent::Done { fix },
             Err(message) => FixEvent::Error { message },
         };
+        let _ = on_event.send(event);
+    });
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestRequest {
+    pub id: String,
+    /// What the user has typed so far.
+    pub input: String,
+    /// Where they are and their recent commands.
+    pub context: String,
+    /// Absolute cwd, for the diff behind a `git commit` message.
+    pub cwd: Option<String>,
+    pub session_id: Option<String>,
+    pub shell: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum SuggestEvent {
+    /// `suggestion` continues the input; None when the model had nothing to add.
+    Done {
+        suggestion: Option<String>,
+    },
+    Error {
+        message: String,
+    },
+}
+
+/// Enough of a diff to describe a commit without slowing the fast model down.
+const SUGGEST_DIFF_BYTES: usize = 12_000;
+
+/// Completes a command with the fast model; cancellable with `ai_cancel(id)`.
+#[tauri::command]
+pub fn ai_suggest(
+    app: AppHandle,
+    ai: State<AiManager>,
+    store: State<Store>,
+    pty: State<PtyManager>,
+    request: SuggestRequest,
+    on_event: Channel<SuggestEvent>,
+) {
+    let settings = load_settings(&store);
+    let provider = match provider(&settings) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = on_event.send(SuggestEvent::Error {
+                message: e.message().to_string(),
+            });
+            return;
+        }
+    };
+    let model = settings.get(settings.provider).fast_model.clone();
+    let client = ai.client.clone();
+    let path_env = request
+        .session_id
+        .as_deref()
+        .and_then(|id| pty.shell_path(id));
+    track(&app, request.id.clone(), async move {
+        let diff = match (suggest::commit_scope(&request.input), request.cwd) {
+            (Some(all), Some(cwd)) => async_runtime::spawn_blocking(move || {
+                context::git_diff(&cwd, path_env.as_deref(), all, SUGGEST_DIFF_BYTES)
+            })
+            .await
+            .ok()
+            .flatten(),
+            _ => None,
+        };
+        let system = prompt::suggest_system(request.shell.as_deref().unwrap_or("zsh"));
+        let messages = [prompt::suggest_message(
+            &request.context,
+            diff.as_deref(),
+            &request.input,
+        )];
+        let req = ChatRequest {
+            model: &model,
+            system: &system,
+            messages: &messages,
+            json: false,
+        };
+        let mut answer = String::new();
+        let event =
+            match stream_chat(provider.as_ref(), &client, &req, |t| answer.push_str(t)).await {
+                Ok(()) => SuggestEvent::Done {
+                    suggestion: suggest::completion(&request.input, &answer),
+                },
+                Err(e) => SuggestEvent::Error {
+                    message: e.message().to_string(),
+                },
+            };
         let _ = on_event.send(event);
     });
 }

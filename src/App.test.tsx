@@ -210,6 +210,58 @@ describe("App (design mock)", () => {
     ).toHaveTextContent("about npm test -- auth");
   });
 
+  it("suggests the newest matching command from history", () => {
+    useTerminal.setState({ history: ["git status", "git stash", "npm test"] });
+    render(<App />);
+    const input = screen.getByLabelText("Command or question");
+    fireEvent.change(input, { target: { value: "git st" } });
+    expect(useTerminal.getState().suggestion).toBe("ash");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(useTerminal.getState().suggestion).toBe("");
+    fireEvent.change(input, { target: { value: "git sta" } });
+    fireEvent.keyDown(input, { key: "Tab" });
+    expect(input).toHaveValue("git stash");
+  });
+
+  describe("completing with AI", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const type = (value: string) => {
+      const input = screen.getByLabelText("Command or question");
+      fireEvent.change(input, { target: { value: "" } }); // the mock starts with text typed
+      fireEvent.change(input, { target: { value } });
+      act(() => vi.advanceTimersByTime(400));
+      return useTerminal.getState().suggestion;
+    };
+
+    it("asks the fast model after a pause when history has no match", () => {
+      const ai = useTerminal.getState().ai!;
+      render(<App />);
+      expect(type("git commit -am ")).toBe("");
+      useTerminal.setState({ ai: { ...ai, keys: { claude: "env" } } });
+      expect(type("git commit -am ")).toBe('"fix(auth): parse TOKEN_TTL as number"');
+      useTerminal.setState({
+        ai: { settings: { ...ai.settings, autosuggest: false }, keys: { claude: "env" } },
+      });
+      expect(type("git commit -am ")).toBe("");
+    });
+
+    it("drops an answer for text that has since changed", () => {
+      useTerminal.setState({ ai: { ...useTerminal.getState().ai!, keys: { claude: "env" } } });
+      render(<App />);
+      type("git");
+      fireEvent.change(screen.getByLabelText("Command or question"), {
+        target: { value: "git commit -am " },
+      });
+      act(() => vi.advanceTimersByTime(100));
+      // Changed without a keystroke (↑ through history), before the model was asked.
+      act(() => useTerminal.getState().setInput("git commit -am x"));
+      act(() => vi.advanceTimersByTime(400));
+      expect(useTerminal.getState().suggestion).toBe("");
+    });
+  });
+
   describe("suggesting fixes", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());

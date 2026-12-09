@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Block, Tab } from "../types";
-import { buildContext } from "./aiContext";
+import { buildContext, suggestContext } from "./aiContext";
 
 const block = (id: string, command: string, output: string, exitCode: number | null): Block => ({
   kind: "command",
@@ -50,5 +50,23 @@ describe("buildContext", () => {
     expect(context).toContain("[…earlier output trimmed]");
     expect(context).toContain("line 1999");
     expect(context).not.toContain("line 0\n");
+  });
+});
+
+describe("suggestContext", () => {
+  it("lists recent distinct commands without output", () => {
+    const context = suggestContext(tab, ["ls", "npm test", "ls", "git pull"]);
+    expect(context).toBe(
+      [
+        "Working directory: ~/api",
+        "Git branch: main (2 changed files)",
+        "Runtime: node 22.11",
+        "",
+        "Recent commands, oldest first:",
+        "npm test",
+        "ls",
+        "git pull",
+      ].join("\n"),
+    );
   });
 });

@@ -177,6 +177,14 @@ export function Settings() {
           />
           Suggest a fix when a command fails
         </label>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={draft.autosuggest}
+            onChange={(e) => setDraft({ ...draft, autosuggest: e.target.checked })}
+          />
+          Complete commands with AI as I type
+        </label>
         {error && <p className={styles.error}>{error}</p>}
         <div className={styles.actions}>
           <button className={styles.ghost} onClick={close}>

@@ -91,7 +91,7 @@ export const useTerminal = create<TerminalState>((set) => ({
     }),
   updateTab: (id, fn) => set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? fn(t) : t)) })),
   setMode: (mode) => set({ mode }),
-  // Until autosuggest lands (Phase 4) any edit invalidates the suggestion.
+  // Any edit invalidates the suggestion; terminal/suggest.ts looks for a new one.
   setInput: (input) => set({ input, suggestion: "", historyIndex: null }),
   acceptSuggestion: () => set((s) => ({ input: s.input + s.suggestion, suggestion: "" })),
   dismissSuggestion: () => set({ suggestion: "" }),

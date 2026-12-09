@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { selectActiveTab, useTerminal } from "../state/terminal";
 import { askAi } from "../terminal/ai";
 import { restartSession, runCommand, sendInput } from "../terminal/sessions";
+import { dismissSuggestion, suggestFor } from "../terminal/suggest";
 import type { InputMode, SessionStatus } from "../types";
 import styles from "./Composer.module.css";
 import { ArrowIcon } from "./icons";
@@ -38,7 +39,6 @@ export function Composer() {
   const setMode = useTerminal((s) => s.setMode);
   const setInput = useTerminal((s) => s.setInput);
   const acceptSuggestion = useTerminal((s) => s.acceptSuggestion);
-  const dismissSuggestion = useTerminal((s) => s.dismissSuggestion);
   const historyPrev = useTerminal((s) => s.historyPrev);
   const historyNext = useTerminal((s) => s.historyNext);
   const attachment = useTerminal((s) => s.attachment);
@@ -165,7 +165,10 @@ export function Composer() {
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            suggestFor(tab.id);
+          }}
           onKeyDown={onKeyDown}
         />
       </div>

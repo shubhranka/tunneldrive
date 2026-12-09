@@ -6,6 +6,7 @@ mod pty;
 mod secrets;
 mod shell_integration;
 mod store;
+mod suggest;
 
 use tauri::Manager;
 
@@ -36,6 +37,7 @@ pub fn run() {
             ai::commands::ai_ask,
             ai::commands::ai_cancel,
             ai::commands::ai_fix,
+            ai::commands::ai_suggest,
             ai::commands::fix_apply,
             ai::commands::fix_undo,
             ai::commands::ai_settings_get,

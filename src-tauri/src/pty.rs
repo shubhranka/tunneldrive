@@ -68,6 +68,11 @@ impl PtyManager {
         }
     }
 
+    /// The PATH a session's shell last reported.
+    pub fn shell_path(&self, id: &str) -> Option<String> {
+        self.get(id).ok()?.shell_path.lock().unwrap().clone()
+    }
+
     fn get(&self, id: &str) -> Result<Arc<Session>, String> {
         self.sessions
             .lock()
