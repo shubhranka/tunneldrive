@@ -9,4 +9,7 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// jsdom has no canvas; text measurement falls back to a default width.
+HTMLCanvasElement.prototype.getContext = () => null;
+
 afterEach(cleanup);

@@ -52,4 +52,29 @@ describe("App (design mock)", () => {
     fireEvent.click(screen.getByRole("button", { name: "New tab" }));
     expect(screen.getAllByRole("tab")).toHaveLength(4);
   });
+
+  it("runs on Enter, adds a line on Shift+Enter, and browses history", () => {
+    render(<App />);
+    const input = screen.getByLabelText("Command or question") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "echo a" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(input).toHaveValue("echo a");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveValue("");
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input).toHaveValue("echo a");
+  });
+
+  it("leaves the arrows to the editor inside a multi-line command", () => {
+    useTerminal.setState({ history: ["old"] });
+    render(<App />);
+    const input = screen.getByLabelText("Command or question") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "for x in 1 2\ndo echo $x; done" } });
+    input.setSelectionRange(input.value.length, input.value.length);
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input.value).toContain("for x in");
+    input.setSelectionRange(0, 0);
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input).toHaveValue("old");
+  });
 });

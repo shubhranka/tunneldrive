@@ -13,15 +13,20 @@ function charWidth(): number {
   return ctx.measureText("M".repeat(100)).width / 100;
 }
 
-/** Keeps the shells' terminal size in sync with the block list's size. */
-export function useTerminalSize(ref: RefObject<HTMLElement | null>, mounted: boolean) {
+/** Keeps the shells' terminal size in sync with the area blocks are drawn in. */
+export function useTerminalSize(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     let width = 7.8;
     const update = () => {
-      const cols = Math.floor((el.clientWidth - BLOCK_CHROME_X) / width);
-      const rows = Math.floor(el.clientHeight / LINE_HEIGHT);
+      const style = getComputedStyle(el);
+      const innerWidth =
+        el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const innerHeight =
+        el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const cols = Math.floor((innerWidth - BLOCK_CHROME_X) / width);
+      const rows = Math.floor(innerHeight / LINE_HEIGHT);
       if (cols > 0 && rows > 0) setTerminalSize(cols, rows);
     };
     // Measure once the bundled font is in, or widths come from the fallback font.
@@ -32,5 +37,5 @@ export function useTerminalSize(ref: RefObject<HTMLElement | null>, mounted: boo
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref, mounted]);
+  }, [ref]);
 }

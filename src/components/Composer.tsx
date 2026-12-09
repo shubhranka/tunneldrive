@@ -19,7 +19,7 @@ const PLACEHOLDER: Record<SessionStatus, string> = {
 
 const HINT: Record<SessionStatus, string> = {
   starting: "",
-  ready: "Tab accepts suggestion · ⌘I asks AI about the last block",
+  ready: "Tab accepts suggestion · Shift-Enter adds a line · ⌘I asks AI about the last block",
   running: "Enter sends input · Ctrl-C interrupts",
   exited: "",
 };
@@ -35,7 +35,7 @@ export function Composer() {
   const dismissSuggestion = useTerminal((s) => s.dismissSuggestion);
   const historyPrev = useTerminal((s) => s.historyPrev);
   const historyNext = useTerminal((s) => s.historyNext);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const { status } = tab;
 
   // Keep the composer focused across tab switches and when commands finish.
@@ -53,7 +53,14 @@ export function Composer() {
     }
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart, selectionEnd, value } = e.currentTarget;
+    // History only takes over the arrows at the edges of a multi-line command.
+    const onFirstLine = !value.slice(0, selectionStart).includes("\n");
+    const onLastLine = !value.slice(selectionEnd).includes("\n");
+    const browsing = status === "ready" && mode === "cmd";
+
+    if (e.nativeEvent.isComposing) return;
     if (e.ctrlKey && e.key === "c") {
       e.preventDefault();
       if (status === "running") sendInput(tab.id, "\x03");
@@ -66,13 +73,13 @@ export function Composer() {
       acceptSuggestion();
     } else if (e.key === "Escape" && suggestion) {
       dismissSuggestion();
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submit();
-    } else if (e.key === "ArrowUp" && status === "ready" && mode === "cmd") {
+    } else if (e.key === "ArrowUp" && browsing && onFirstLine) {
       e.preventDefault();
       historyPrev();
-    } else if (e.key === "ArrowDown" && status === "ready" && mode === "cmd") {
+    } else if (e.key === "ArrowDown" && browsing && onLastLine) {
       e.preventDefault();
       historyNext();
     }
@@ -101,14 +108,16 @@ export function Composer() {
         <label htmlFor="cmd" className="sr-only">
           Command or question
         </label>
-        {/* Mirrors the typed text invisibly so the ghost suggestion lines up after it. */}
+        {/* Mirrors the typed text invisibly: sizes the box and places the ghost suggestion.
+            The trailing space keeps a final empty line from collapsing. */}
         <div aria-hidden="true" className={styles.ghost}>
           <span className={styles.mirror}>{input}</span>
-          {suggestion}
+          {suggestion}{" "}
         </div>
-        <input
+        <textarea
           id="cmd"
           ref={inputRef}
+          rows={1}
           className={styles.input}
           value={input}
           placeholder={placeholder}

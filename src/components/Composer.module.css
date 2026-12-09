@@ -7,6 +7,11 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: border-color 120ms;
+}
+/* The whole box shows focus, following its rounded corners, instead of the bare input. */
+.composer:has(.input:focus-visible) {
+  border-color: var(--accent);
 }
 
 .chips {
@@ -28,25 +33,30 @@
   color: var(--accent);
 }
 
+/* The ghost text and the textarea are stacked in one grid cell. The ghost layer
+   mirrors the typed text invisibly, so it sets the height (the box grows as
+   lines are added) and places the suggestion right after the text. */
 .field {
-  position: relative;
-  height: 26px;
+  display: grid;
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .ghost,
 .input {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
+  min-height: 26px;
+  margin: 0;
+  padding: 0;
   font-family: var(--font-mono);
   font-size: 14px;
   line-height: 26px;
-  padding: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .ghost {
   color: var(--text-ghost);
-  white-space: pre;
-  overflow: hidden;
   pointer-events: none;
 }
 
@@ -54,12 +64,14 @@
   visibility: hidden;
 }
 
-.input {
-  width: 100%;
+.input,
+.input:focus-visible {
   border: none;
   outline: none;
   background: transparent;
   color: var(--text-bright);
+  resize: none;
+  overflow: hidden;
 }
 .input::placeholder {
   color: var(--text-ghost);

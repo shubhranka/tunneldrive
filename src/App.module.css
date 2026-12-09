@@ -25,11 +25,17 @@
   box-sizing: border-box;
 }
 
+/* Sized to its content so the composer sits right under the last block, like a
+   prompt; once the screen is full it shrinks and scrolls, keeping the composer
+   at the bottom. */
 .blocks {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.blocks:empty {
+  display: none;
 }

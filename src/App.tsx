@@ -32,6 +32,7 @@ export default function App() {
   const tabs = useTerminal((s) => s.tabs);
   const tab = useTerminal(selectActiveTab);
   const accent = useTerminal((s) => s.accent);
+  const mainRef = useRef<HTMLElement>(null);
   const blocksRef = useRef<HTMLDivElement>(null);
   // The block list is swapped out while a full-screen program runs.
   const showBlocks = !tab.altScreen;
@@ -39,7 +40,7 @@ export default function App() {
   useEffect(() => {
     tabs.filter((t) => t.status === "starting").forEach((t) => startSession(t.id));
   }, [tabs]);
-  useTerminalSize(blocksRef, showBlocks);
+  useTerminalSize(mainRef);
   useStickToBottom(blocksRef, showBlocks, tab.blocks);
 
   return (
@@ -47,7 +48,7 @@ export default function App() {
       <TabBar />
       <div className={styles.body}>
         <Sidebar />
-        <main className={styles.main}>
+        <main ref={mainRef} className={styles.main}>
           {showBlocks ? (
             <>
               <div ref={blocksRef} className={styles.blocks}>
