@@ -2,16 +2,22 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject 
 import styles from "./App.module.css";
 import { AiBlock } from "./components/AiBlock";
 import { Block } from "./components/Block";
+import { CommandPalette } from "./components/CommandPalette";
 import { Composer } from "./components/Composer";
+import { SelectionBar } from "./components/SelectionBar";
 import { Settings } from "./components/Settings";
 import { Sidebar } from "./components/Sidebar";
 import { TabBar } from "./components/TabBar";
+import { WorkflowEditor } from "./components/WorkflowEditor";
+import { WorkflowRunner } from "./components/WorkflowRunner";
 import { lastCommand } from "./state/blocks";
 import { selectActiveTab, useTerminal } from "./state/terminal";
 import { loadSaved } from "./terminal/ai";
 import { AltScreen } from "./terminal/AltScreen";
 import { startSession } from "./terminal/sessions";
+import { restoreTabs } from "./terminal/tabs";
 import { useTerminalSize } from "./terminal/useTerminalSize";
+import { loadWorkflows } from "./terminal/workflows";
 
 /** Scrolls to the newest output unless the user has scrolled up to read. */
 function useStickToBottom(ref: RefObject<HTMLElement | null>, mounted: boolean, content: unknown) {
@@ -49,21 +55,68 @@ function useAskShortcut() {
   }, []);
 }
 
+const isMac = navigator.userAgent.includes("Mac");
+
+/**
+ * ⌘K palette, ⌘T new tab, ⌘1–⌘9 switch tabs (⌘9 is the last one). Elsewhere
+ * Ctrl-Shift, which full-screen programs don't use. Ignored while a dialog is open.
+ */
+function useTabShortcuts() {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey;
+      if (!mod || e.altKey) return;
+      const state = useTerminal.getState();
+      if (state.settingsOpen || state.editingWorkflow || state.workflowToRun) return;
+      const key = e.key.toLowerCase();
+      // Shift changes e.key for digits, so read the physical key.
+      const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
+      if (key === "k") {
+        state.setPaletteOpen(!state.paletteOpen);
+      } else if (state.paletteOpen) {
+        return;
+      } else if (key === "t") {
+        state.addTab();
+      } else if (digit) {
+        const n = Number(digit);
+        const tab = n === 9 ? state.tabs[state.tabs.length - 1] : state.tabs[n - 1];
+        if (!tab) return;
+        state.setActiveTab(tab.id);
+      } else {
+        return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+}
+
 export default function App() {
   const tabs = useTerminal((s) => s.tabs);
   const tab = useTerminal(selectActiveTab);
   const accent = useTerminal((s) => s.accent);
   const settingsOpen = useTerminal((s) => s.settingsOpen);
+  const paletteOpen = useTerminal((s) => s.paletteOpen);
+  const editingWorkflow = useTerminal((s) => s.editingWorkflow);
+  const workflowToRun = useTerminal((s) => s.workflowToRun);
+  const tabsLoaded = useTerminal((s) => s.tabsLoaded);
+  const selectedBlocks = useTerminal((s) => s.selectedBlocks);
   const mainRef = useRef<HTMLElement>(null);
   const blocksRef = useRef<HTMLDivElement>(null);
   // The block list is swapped out while a full-screen program runs.
   const showBlocks = !tab.altScreen;
 
   useEffect(() => {
-    tabs.filter((t) => t.status === "starting").forEach((t) => startSession(t.id));
-  }, [tabs]);
-  useEffect(loadSaved, []);
+    if (tabsLoaded) tabs.filter((t) => t.status === "starting").forEach((t) => startSession(t.id));
+  }, [tabs, tabsLoaded]);
+  useEffect(() => {
+    loadSaved();
+    loadWorkflows();
+    restoreTabs();
+  }, []);
   useAskShortcut();
+  useTabShortcuts();
   useTerminalSize(mainRef);
   useStickToBottom(blocksRef, showBlocks, tab.blocks);
 
@@ -90,10 +143,12 @@ export default function App() {
                       block={block}
                       tabId={tab.id}
                       canRerun={tab.status === "ready"}
+                      selected={selectedBlocks.includes(block.id)}
                     />
                   ),
                 )}
               </div>
+              <SelectionBar />
               <Composer />
             </>
           ) : (
@@ -102,6 +157,9 @@ export default function App() {
         </main>
       </div>
       {settingsOpen && <Settings />}
+      {paletteOpen && <CommandPalette />}
+      {editingWorkflow && <WorkflowEditor key={editingWorkflow.id} workflow={editingWorkflow} />}
+      {workflowToRun && <WorkflowRunner key={workflowToRun.id} workflow={workflowToRun} />}
     </div>
   );
 }

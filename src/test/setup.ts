@@ -13,3 +13,6 @@ globalThis.ResizeObserver ??= class {
 HTMLCanvasElement.prototype.getContext = () => null;
 
 afterEach(cleanup);
+
+// jsdom has no layout; cmdk scrolls the highlighted item into view.
+Element.prototype.scrollIntoView ??= () => {};

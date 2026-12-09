@@ -58,8 +58,9 @@ pub fn user_shell() -> PathBuf {
         })
 }
 
-/// Builds the command that starts `shell` with integration loaded from `dir`.
-pub fn command(shell: &Path, kind: ShellKind, dir: &Path) -> CommandBuilder {
+/// Builds the command that starts `shell` with integration loaded from `dir`,
+/// in `cwd` when it is a directory, otherwise in the home directory.
+pub fn command(shell: &Path, kind: ShellKind, dir: &Path, cwd: Option<&Path>) -> CommandBuilder {
     let mut cmd = CommandBuilder::new(shell);
     match kind {
         ShellKind::Zsh => {
@@ -91,8 +92,13 @@ pub fn command(shell: &Path, kind: ShellKind, dir: &Path) -> CommandBuilder {
     if std::env::var_os("LANG").is_none() {
         cmd.env("LANG", "en_US.UTF-8");
     }
-    if let Some(home) = std::env::home_dir() {
-        cmd.cwd(home);
+    match cwd.filter(|c| c.is_dir()) {
+        Some(cwd) => cmd.cwd(cwd),
+        None => {
+            if let Some(home) = std::env::home_dir() {
+                cmd.cwd(home);
+            }
+        }
     }
     cmd
 }
@@ -135,7 +141,7 @@ mod tests {
             fs::create_dir_all(&home).unwrap();
 
             let path = PathBuf::from("/bin").join(shell);
-            let mut cmd = command(&path, ShellKind::detect(shell), &dir);
+            let mut cmd = command(&path, ShellKind::detect(shell), &dir, None);
             cmd.env("HOME", &home);
             cmd.env_remove("TD_USER_ZDOTDIR");
             let pair = native_pty_system()

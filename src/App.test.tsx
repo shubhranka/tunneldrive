@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { applyPtyEvents } from "./state/blocks";
 import { useTerminal } from "./state/terminal";
 import { scheduleAutoFix } from "./terminal/fix";
+import { continueWorkflow } from "./terminal/workflows";
+import type { Block } from "./types";
 
 const initial = useTerminal.getState();
 
@@ -120,7 +122,7 @@ describe("App (design mock)", () => {
     expect(screen.getByText("Stopped.")).toBeInTheDocument();
   });
 
-  it("opens AI settings from the sidebar", () => {
+  it("opens AI settings from the sidebar", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /AI model/ }));
     const dialog = screen.getByRole("dialog", { name: "AI settings" });
@@ -129,7 +131,7 @@ describe("App (design mock)", () => {
     expect(within(dialog).getByLabelText("Server URL")).toHaveValue("http://localhost:11434");
     expect(within(dialog).queryByLabelText("API key")).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: /AI model/ })).toHaveTextContent("Ollama");
   });
 
@@ -288,6 +290,151 @@ describe("App (design mock)", () => {
       expect(auto({ claude: null })).not.toHaveProperty("fix.status");
       expect(auto({ claude: "env" }, false)).not.toHaveProperty("fix.status");
       expect(auto({ claude: "env" })).toHaveProperty("fix.status", "loading");
+    });
+  });
+
+  describe("tabs, workflows and the palette", () => {
+    const tabNames = () => screen.getAllByRole("tab").map((t) => t.textContent);
+    const lastHistory = () => useTerminal.getState().history.slice(-1)[0];
+    const finish = (exitCode: number) =>
+      useTerminal.getState().updateTab("t1", (t) => {
+        const block: Block = {
+          kind: "command",
+          id: crypto.randomUUID(),
+          cwd: "~",
+          command: t.pendingCommand ?? "",
+          output: "",
+          exitCode,
+        };
+        return { ...t, blocks: [...t.blocks, block] };
+      });
+
+    it("renames a tab, and an empty name labels it after its directory", () => {
+      render(<App />);
+      const rename = (name: string) => {
+        fireEvent.doubleClick(screen.getByRole("tab", { name: /api|backend/ }));
+        const field = screen.getByRole("textbox", { name: "Tab name" });
+        fireEvent.change(field, { target: { value: name } });
+        fireEvent.keyDown(field, { key: "Enter" });
+      };
+      rename("backend");
+      expect(tabNames()[0]).toBe("backend");
+      rename("");
+      expect(tabNames()[0]).toBe("api");
+      fireEvent.doubleClick(screen.getByRole("tab", { name: "api" }));
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Tab name" }), { key: "Escape" });
+      expect(tabNames()[0]).toBe("api");
+    });
+
+    it("reorders tabs by dragging", () => {
+      render(<App />);
+      const tab = (name: string) => screen.getByRole("tab", { name }).parentElement!;
+      fireEvent.dragStart(tab("scratch"));
+      fireEvent.dragOver(tab("api-server"));
+      fireEvent.drop(tab("api-server"));
+      expect(tabNames()).toEqual(["scratch", "api-server", "deploy-prod"]);
+    });
+
+    it("asks for placeholder values, then runs the commands one after another", () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Tail prod logs" }));
+      const dialog = screen.getByRole("dialog", { name: "Run Tail prod logs" });
+      const run = within(dialog).getByRole("button", { name: "Run" });
+      expect(run).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("service"), { target: { value: "api" } });
+      expect(within(dialog).getByLabelText("Commands to run")).toHaveTextContent(
+        "kubectl logs -f deploy/api --since=10m",
+      );
+      fireEvent.click(run);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(lastHistory()).toBe("kubectl config use-context prod");
+      finish(0);
+      continueWorkflow("t1");
+      expect(lastHistory()).toBe("kubectl logs -f deploy/api --since=10m");
+    });
+
+    it("stops a workflow at the first failure", () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Reset local database" }));
+      expect(lastHistory()).toBe("dropdb --if-exists acme_dev");
+      finish(1);
+      continueWorkflow("t1");
+      expect(lastHistory()).toBe("dropdb --if-exists acme_dev");
+    });
+
+    it("creates, edits and deletes a workflow", async () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
+      let dialog = screen.getByRole("dialog", { name: "New workflow" });
+      expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Deploy" } });
+      fireEvent.change(within(dialog).getByLabelText("Commands"), {
+        target: { value: "git pull\n\nnpm run deploy -- {{env}}\n" },
+      });
+      expect(dialog).toHaveTextContent("Asks for: env");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(useTerminal.getState().workflows.find((w) => w.name === "Deploy")?.commands).toEqual([
+        "git pull",
+        "npm run deploy -- {{env}}",
+      ]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit Deploy" }));
+      dialog = screen.getByRole("dialog", { name: "Edit workflow" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete for good" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Deploy" })).not.toBeInTheDocument();
+    });
+
+    it("saves selected blocks as a workflow", () => {
+      render(<App />);
+      const select = (name: string) =>
+        fireEvent.click(
+          within(screen.getByRole("region", { name })).getByRole("button", { name: "Select" }),
+        );
+      select("Command block: npm test -- auth, failed");
+      select("Command block: git pull --rebase");
+      const bar = screen.getByRole("toolbar", { name: "Selected commands" });
+      expect(bar).toHaveTextContent("2 commands selected");
+      fireEvent.click(within(bar).getByRole("button", { name: "Save as workflow" }));
+      const dialog = screen.getByRole("dialog", { name: "New workflow" });
+      expect(within(dialog).getByLabelText("Commands")).toHaveValue(
+        "git pull --rebase\nnpm test -- auth",
+      );
+      expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    });
+
+    it("opens the palette with the shortcut and switches tabs from it", () => {
+      render(<App />);
+      fireEvent.keyDown(window, { key: "K", code: "KeyK", ctrlKey: true, shiftKey: true });
+      const search = screen.getByPlaceholderText("Search workflows, tabs, actions and history");
+      fireEvent.change(search, { target: { value: "deploy-pr" } });
+      fireEvent.keyDown(search, { key: "Enter" });
+      expect(search).not.toBeInTheDocument();
+      expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("deploy-prod");
+    });
+
+    it("asks the AI from the palette", () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: /Command palette/ }));
+      fireEvent.change(screen.getByPlaceholderText(/Search workflows/), {
+        target: { value: "why is port 3000 busy" },
+      });
+      fireEvent.click(screen.getByRole("option", { name: "Ask AI: why is port 3000 busy" }));
+      expect(screen.getByText("why is port 3000 busy")).toBeInTheDocument();
+    });
+
+    it("opens and switches tabs with shortcuts", () => {
+      render(<App />);
+      const key = (k: string, code: string) =>
+        fireEvent.keyDown(window, { key: k, code, ctrlKey: true, shiftKey: true });
+      key("T", "KeyT");
+      expect(screen.getAllByRole("tab")).toHaveLength(4);
+      key("@", "Digit2");
+      expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("deploy-prod");
+      key("(", "Digit9");
+      expect(screen.getAllByRole("tab")[3]).toHaveAttribute("aria-selected", "true");
     });
   });
 });

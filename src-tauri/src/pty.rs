@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -103,6 +103,7 @@ pub fn pty_spawn(
     session_id: String,
     cols: u16,
     rows: u16,
+    cwd: Option<String>,
     on_event: Channel<Vec<PtyEvent>>,
 ) -> Result<ShellKind, String> {
     if state.sessions.lock().unwrap().contains_key(&session_id) {
@@ -110,7 +111,12 @@ pub fn pty_spawn(
     }
     let shell = shell_integration::user_shell();
     let kind = ShellKind::detect(&shell.to_string_lossy());
-    let cmd = shell_integration::command(&shell, kind, &state.integration_dir);
+    let cmd = shell_integration::command(
+        &shell,
+        kind,
+        &state.integration_dir,
+        cwd.as_deref().map(Path::new),
+    );
 
     let pair = native_pty_system().openpty(size(cols, rows)).map_err(err)?;
     let mut child = pair.slave.spawn_command(cmd).map_err(err)?;

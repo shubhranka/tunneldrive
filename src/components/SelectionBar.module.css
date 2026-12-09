@@ -1,0 +1,41 @@
+.bar {
+  flex-shrink: 0;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.count {
+  color: var(--text-secondary);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.primary,
+.ghost {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+}
+.primary {
+  border: none;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.ghost {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+}
+.ghost:hover {
+  color: var(--text-secondary);
+}

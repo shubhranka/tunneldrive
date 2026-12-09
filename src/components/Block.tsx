@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { formatDuration } from "../lib/format";
 import { normalizeOutput, plainOutput } from "../lib/output";
 import { useNow } from "../lib/useNow";
+import { useTerminal } from "../state/terminal";
 import { suggestFix } from "../terminal/fix";
 import { runCommand } from "../terminal/sessions";
 import type { Block as BlockData } from "../types";
@@ -14,6 +15,8 @@ type Props = {
   tabId: string;
   /** The shell is at a prompt, so the command can run again. */
   canRerun: boolean;
+  /** Picked for "Save as workflow". */
+  selected: boolean;
 };
 
 function Duration({ block }: { block: BlockData }) {
@@ -39,7 +42,7 @@ export function CopyButton({ label, text }: { label: string; text: () => string 
   );
 }
 
-export const Block = memo(function Block({ block, tabId, canRerun }: Props) {
+export const Block = memo(function Block({ block, tabId, canRerun, selected }: Props) {
   const failed = block.exitCode !== null && block.exitCode !== 0;
   const label = `Command block: ${block.command}${failed ? ", failed" : ""}`;
   const output = useMemo(() => normalizeOutput(block.output), [block.output]);
@@ -48,7 +51,9 @@ export const Block = memo(function Block({ block, tabId, canRerun }: Props) {
     <section
       id={`block-${block.id}`}
       aria-label={label}
-      className={failed ? `${styles.block} ${styles.failed}` : styles.block}
+      className={[styles.block, failed && styles.failed, selected && styles.selected]
+        .filter(Boolean)
+        .join(" ")}
     >
       <div className={styles.meta}>
         <span className={styles.cwd}>{block.cwd}</span>
@@ -70,6 +75,13 @@ export const Block = memo(function Block({ block, tabId, canRerun }: Props) {
               Rerun
             </button>
           )}
+          <button
+            aria-pressed={selected}
+            className={styles.action}
+            onClick={() => useTerminal.getState().toggleBlockSelected(block.id)}
+          >
+            {selected ? "Selected" : "Select"}
+          </button>
         </div>
         <Duration block={block} />
       </div>

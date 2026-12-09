@@ -4,6 +4,7 @@ import {
   aiAsk,
   aiCancel,
   aiSettingsGet,
+  aiSettingsSet,
   askGet,
   asksRecent,
   historyLoad,
@@ -13,7 +14,7 @@ import {
 } from "../lib/ipc";
 import { mockAnswer } from "../mocks/session";
 import { useTerminal } from "../state/terminal";
-import type { AiBlock, SidebarItem } from "../types";
+import type { AiBlock, AiSettings, SidebarItem } from "../types";
 
 const RECENT_ASKS = 8;
 
@@ -150,4 +151,13 @@ export function refreshSettings() {
   return aiSettingsGet()
     .then((ai) => useTerminal.getState().setAi(ai))
     .catch(report);
+}
+
+/** Saves changed AI settings; rejects with the backend's message. */
+export async function updateAiSettings(patch: Partial<AiSettings>) {
+  const { ai, setAi } = useTerminal.getState();
+  if (!ai) return;
+  const settings = { ...ai.settings, ...patch };
+  if (inTauri()) await aiSettingsSet(settings);
+  setAi({ ...ai, settings });
 }

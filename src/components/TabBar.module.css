@@ -119,3 +119,18 @@
   font-family: var(--font-mono);
   color: var(--text-muted);
 }
+
+.rename {
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.rename:focus-visible {
+  outline: none;
+}

@@ -14,6 +14,13 @@
   background: var(--error-bg);
 }
 
+.selected {
+  border-color: var(--accent);
+}
+.selected .actions {
+  opacity: 1;
+}
+
 .meta {
   display: flex;
   align-items: center;

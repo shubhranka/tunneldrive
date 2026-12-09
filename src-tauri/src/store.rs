@@ -1,4 +1,5 @@
-//! Local SQLite database: command history, saved AI answers and settings.
+//! Local SQLite database: command history, saved AI answers, workflows, open
+//! tabs and settings.
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -9,7 +10,8 @@ use tauri::State;
 /// Older history rows are dropped past this many.
 const HISTORY_LIMIT: i64 = 10_000;
 
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE history (
         id INTEGER PRIMARY KEY,
         command TEXT NOT NULL,
@@ -28,7 +30,19 @@ const MIGRATIONS: &[&str] = &["
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );
-"];
+",
+    "
+    CREATE TABLE workflows (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        commands TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+",
+];
+
+/// Settings key holding the open tabs, restored on the next launch.
+const TABS_KEY: &str = "tabs";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +59,14 @@ pub struct Ask {
 pub struct AskSummary {
     pub id: String,
     pub question: String,
+}
+
+/// A named sequence of commands; `{{name}}` placeholders are filled in when it runs.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Workflow {
+    pub id: String,
+    pub name: String,
+    pub commands: Vec<String>,
 }
 
 pub struct Store {
@@ -151,6 +173,40 @@ impl Store {
             .optional()
     }
 
+    /// Sorted by name.
+    pub fn workflows(&self) -> Result<Vec<Workflow>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt =
+            conn.prepare("SELECT id, name, commands FROM workflows ORDER BY name COLLATE NOCASE")?;
+        stmt.query_map([], |r| {
+            let commands: String = r.get(2)?;
+            Ok(Workflow {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                commands: serde_json::from_str(&commands).unwrap_or_default(),
+            })
+        })?
+        .collect()
+    }
+
+    pub fn workflow_save(&self, workflow: &Workflow, now: i64) -> Result<()> {
+        let commands = serde_json::to_string(&workflow.commands).expect("strings serialize");
+        self.conn.lock().unwrap().execute(
+            "INSERT OR REPLACE INTO workflows (id, name, commands, updated_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![workflow.id, workflow.name, commands, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn workflow_delete(&self, id: &str) -> Result<()> {
+        self.conn
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM workflows WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
         self.conn
             .lock()
@@ -206,6 +262,36 @@ pub fn ask_get(store: State<Store>, id: String) -> std::result::Result<Option<As
     store.ask_get(&id).map_err(err)
 }
 
+#[tauri::command]
+pub fn workflows_list(store: State<Store>) -> std::result::Result<Vec<Workflow>, String> {
+    store.workflows().map_err(err)
+}
+
+#[tauri::command]
+pub fn workflow_save(store: State<Store>, workflow: Workflow) -> std::result::Result<(), String> {
+    if workflow.name.trim().is_empty() || workflow.commands.is_empty() {
+        return Err("A workflow needs a name and at least one command".into());
+    }
+    store.workflow_save(&workflow, now_ms()).map_err(err)
+}
+
+#[tauri::command]
+pub fn workflow_delete(store: State<Store>, id: String) -> std::result::Result<(), String> {
+    store.workflow_delete(&id).map_err(err)
+}
+
+/// The open tabs as the frontend saved them (JSON), or null on first launch.
+#[tauri::command]
+pub fn tabs_load(store: State<Store>) -> std::result::Result<Option<serde_json::Value>, String> {
+    let saved = store.setting(TABS_KEY).map_err(err)?;
+    Ok(saved.and_then(|s| serde_json::from_str(&s).ok()))
+}
+
+#[tauri::command]
+pub fn tabs_save(store: State<Store>, tabs: serde_json::Value) -> std::result::Result<(), String> {
+    store.set_setting(TABS_KEY, &tabs.to_string()).map_err(err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +326,25 @@ mod tests {
         assert_eq!(recent[0].id, "2");
         assert_eq!(store.ask_get("1").unwrap(), Some(ask("1", 10)));
         assert_eq!(store.ask_get("nope").unwrap(), None);
+    }
+
+    #[test]
+    fn workflows_round_trip_sorted_by_name() {
+        let store = Store::in_memory().unwrap();
+        let flow = |id: &str, name: &str| Workflow {
+            id: id.into(),
+            name: name.into(),
+            commands: vec!["echo {{env}}".into(), "ls".into()],
+        };
+        store.workflow_save(&flow("1", "tail logs"), 1).unwrap();
+        store.workflow_save(&flow("2", "Deploy"), 2).unwrap();
+        assert_eq!(
+            store.workflows().unwrap(),
+            vec![flow("2", "Deploy"), flow("1", "tail logs")]
+        );
+        store.workflow_save(&flow("1", "Tail logs"), 3).unwrap();
+        store.workflow_delete("2").unwrap();
+        assert_eq!(store.workflows().unwrap(), vec![flow("1", "Tail logs")]);
     }
 
     #[test]

@@ -70,3 +70,46 @@
   line-height: 1.5;
   color: var(--text-ghost);
 }
+
+.headingRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.row .item {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Small square buttons: new workflow, and edit (shown on hover). */
+.icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon:hover {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+.row .icon {
+  opacity: 0;
+}
+.row:hover .icon,
+.row .icon:focus-visible {
+  opacity: 1;
+}

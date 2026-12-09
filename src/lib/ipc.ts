@@ -8,6 +8,7 @@ import type {
   ProviderKind,
   ShellKind,
   SuggestedFix,
+  Workflow,
 } from "../types";
 
 export type Cwd = { path: string; display: string };
@@ -27,11 +28,12 @@ export function ptySpawn(
   sessionId: string,
   cols: number,
   rows: number,
+  cwd: string | undefined,
   onEvents: (events: PtyEvent[]) => void,
 ): Promise<ShellKind> {
   const onEvent = new Channel<PtyEvent[]>();
   onEvent.onmessage = onEvents;
-  return invoke("pty_spawn", { sessionId, cols, rows, onEvent });
+  return invoke("pty_spawn", { sessionId, cols, rows, cwd, onEvent });
 }
 
 export function ptyWrite(sessionId: string, data: string): Promise<void> {
@@ -75,6 +77,33 @@ export function asksRecent(limit: number): Promise<AskSummary[]> {
 
 export function askGet(id: string): Promise<SavedAsk | null> {
   return invoke("ask_get", { id });
+}
+
+// --- Workflows and open tabs -------------------------------------------------
+
+/** Sorted by name. */
+export function workflowsList(): Promise<Workflow[]> {
+  return invoke("workflows_list");
+}
+
+/** Creates or replaces the workflow with this id. */
+export function workflowSave(workflow: Workflow): Promise<void> {
+  return invoke("workflow_save", { workflow });
+}
+
+export function workflowDelete(id: string): Promise<void> {
+  return invoke("workflow_delete", { id });
+}
+
+export type SavedTabs = { tabs: { title: string; cwd?: string }[]; active: number };
+
+/** Null on first launch. Stored as given, so check the shape. */
+export function tabsLoad(): Promise<unknown> {
+  return invoke("tabs_load");
+}
+
+export function tabsSave(tabs: SavedTabs): Promise<void> {
+  return invoke("tabs_save", { tabs });
 }
 
 // --- AI -----------------------------------------------------------------------

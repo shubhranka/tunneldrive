@@ -13,6 +13,7 @@ import { applyPtyEvents, lastCommand } from "../state/blocks";
 import { useTerminal } from "../state/terminal";
 import { cancelAsk } from "./ai";
 import { cancelTabFixes, scheduleAutoFix } from "./fix";
+import { cancelWorkflow, continueWorkflow } from "./workflows";
 import type { Tab } from "../types";
 
 // Running shells call back into this module and the reducer it uses, so a hot
@@ -88,7 +89,11 @@ function onEvents(tabId: string, events: PtyEvent[]) {
     ptyResize(tabId, size.cols, size.rows).catch(report);
   }
   if (result.prompted && result.tab.cwd) refreshContext(tabId, result.tab.cwd);
-  if (result.tab.status === "exited") started.delete(tabId);
+  if (result.prompted) continueWorkflow(tabId);
+  if (result.tab.status === "exited") {
+    started.delete(tabId);
+    cancelWorkflow(tabId);
+  }
 }
 
 function refreshContext(tabId: string, cwd: string) {
@@ -105,7 +110,8 @@ function refreshContext(tabId: string, cwd: string) {
 export function startSession(tabId: string) {
   if (!inTauri() || started.has(tabId)) return;
   started.add(tabId);
-  ptySpawn(tabId, size.cols, size.rows, (events) => onEvents(tabId, events))
+  const cwd = getTab(tabId)?.startCwd;
+  ptySpawn(tabId, size.cols, size.rows, cwd, (events) => onEvents(tabId, events))
     .then((shell) => updateTab(tabId, (t) => ({ ...t, shell })))
     .catch((error) => {
       report(error);
@@ -124,6 +130,7 @@ export function closeSession(tabId: string) {
   const tab = getTab(tabId);
   tab?.blocks.forEach((b) => b.kind === "ai" && b.status === "streaming" && cancelAsk(tabId, b.id));
   cancelTabFixes(tabId);
+  cancelWorkflow(tabId);
   if (started.has(tabId)) ptyKill(tabId).catch(report);
   started.delete(tabId);
   altSinks.delete(tabId);

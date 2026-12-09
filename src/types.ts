@@ -85,6 +85,8 @@ export type Tab = {
   shell?: ShellKind;
   /** Absolute cwd reported by the shell. */
   cwd?: string;
+  /** Where the shell starts; the home directory when unset or missing. */
+  startCwd?: string;
   context?: ContextChips;
   /** A full-screen program (vim, less, htop) owns the terminal. */
   altScreen: boolean;
@@ -95,6 +97,9 @@ export type Tab = {
 };
 
 export type SidebarItem = { id: string; label: string };
+
+/** A named command sequence; `{{name}}` placeholders are filled in when it runs. */
+export type Workflow = { id: string; name: string; commands: string[] };
 
 export type ProviderKind = "claude" | "openai" | "ollama";
 

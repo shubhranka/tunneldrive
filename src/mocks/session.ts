@@ -1,7 +1,7 @@
 // Mock data reproducing the scenario in the design mockup. Replaced by real
 // PTY sessions in Phase 1 and SQLite-backed lists in Phases 2 and 5.
 import type { SettingsView } from "../lib/ipc";
-import type { Block, ContextChips, SidebarItem, SuggestedFix, Tab } from "../types";
+import type { Block, ContextChips, SidebarItem, SuggestedFix, Tab, Workflow } from "../types";
 
 export const mockFix: SuggestedFix = {
   explanation:
@@ -74,10 +74,18 @@ export const mockTabs: Tab[] = [
   mockTab("t3", "scratch", []),
 ];
 
-export const mockWorkflows: SidebarItem[] = [
-  { id: "w1", label: "Rotate staging keys" },
-  { id: "w2", label: "Tail prod logs" },
-  { id: "w3", label: "Reset local database" },
+export const mockWorkflows: Workflow[] = [
+  { id: "w1", name: "Rotate staging keys", commands: ["./scripts/rotate-keys.sh staging"] },
+  {
+    id: "w2",
+    name: "Tail prod logs",
+    commands: ["kubectl config use-context prod", "kubectl logs -f deploy/{{service}} --since=10m"],
+  },
+  {
+    id: "w3",
+    name: "Reset local database",
+    commands: ["dropdb --if-exists acme_dev", "createdb acme_dev", "npm run db:migrate"],
+  },
 ];
 
 export const mockRecentAsks: SidebarItem[] = [

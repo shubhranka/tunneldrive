@@ -8,14 +8,14 @@ import {
   mockTabs,
   mockWorkflows,
 } from "../mocks/session";
-import type { InputMode, SidebarItem, Tab } from "../types";
+import type { InputMode, SidebarItem, Tab, Workflow } from "../types";
 
 export const ACCENTS = ["#7AA2F7", "#A3E635", "#F2A33A", "#C4A1FF"] as const;
 
 type TerminalState = {
   tabs: Tab[];
   activeTabId: string;
-  workflows: SidebarItem[];
+  workflows: Workflow[];
   recentAsks: SidebarItem[];
   mode: InputMode;
   input: string;
@@ -31,12 +31,28 @@ type TerminalState = {
   /** Loaded from the backend; null until then. */
   ai: SettingsView | null;
   settingsOpen: boolean;
+  /** False until the tabs from the last run are restored; no shell starts before. */
+  tabsLoaded: boolean;
+  /** Tab whose title is being edited in the tab bar. */
+  renamingTabId: string | null;
+  paletteOpen: boolean;
+  /** Workflow open in the editor; a new one has an id not in `workflows`. */
+  editingWorkflow: Workflow | null;
+  /** Workflow waiting for its placeholder values. */
+  workflowToRun: Workflow | null;
+  /** Selected command blocks in the active tab, for "Save as workflow". */
+  selectedBlocks: string[];
 
   setActiveTab: (id: string) => void;
-  addTab: () => void;
+  /** Opens a tab starting in `startCwd`, by default the active tab's directory. */
+  addTab: (startCwd?: string) => void;
   /** Removes a tab; the last one is replaced with a fresh tab. Use closeSession to also end its shell. */
   removeTab: (id: string) => void;
   updateTab: (id: string, fn: (tab: Tab) => Tab) => void;
+  /** An empty title labels the tab after its cwd again. */
+  renameTab: (id: string, title: string) => void;
+  moveTab: (id: string, index: number) => void;
+  setRenamingTab: (id: string | null) => void;
   setMode: (mode: InputMode) => void;
   setInput: (input: string) => void;
   acceptSuggestion: () => void;
@@ -48,10 +64,22 @@ type TerminalState = {
   setAttachment: (blockId: string | null) => void;
   setAi: (ai: SettingsView) => void;
   setSettingsOpen: (open: boolean) => void;
+  setPaletteOpen: (open: boolean) => void;
+  setEditingWorkflow: (workflow: Workflow | null) => void;
+  setWorkflowToRun: (workflow: Workflow | null) => void;
+  toggleBlockSelected: (blockId: string) => void;
+  clearSelection: () => void;
 };
 
-export function newTab(): Tab {
-  return { id: crypto.randomUUID(), title: "", blocks: [], status: "starting", altScreen: false };
+export function newTab(startCwd?: string, title = ""): Tab {
+  return {
+    id: crypto.randomUUID(),
+    title,
+    blocks: [],
+    status: "starting",
+    altScreen: false,
+    startCwd,
+  };
 }
 
 // Outside the desktop app (plain browser, tests) the UI shows the design mockup's data.
@@ -72,12 +100,21 @@ export const useTerminal = create<TerminalState>((set) => ({
   attachment: null,
   ai: live ? null : mockSettings,
   settingsOpen: false,
+  tabsLoaded: !live,
+  renamingTabId: null,
+  paletteOpen: false,
+  editingWorkflow: null,
+  workflowToRun: null,
+  selectedBlocks: [],
 
-  setActiveTab: (id) => set({ activeTabId: id, attachment: null }),
-  addTab: () =>
+  setActiveTab: (id) =>
+    set((s) =>
+      id === s.activeTabId ? {} : { activeTabId: id, attachment: null, selectedBlocks: [] },
+    ),
+  addTab: (startCwd) =>
     set((s) => {
-      const tab = newTab();
-      return { tabs: [...s.tabs, tab], activeTabId: tab.id };
+      const tab = newTab(startCwd ?? selectActiveTab(s).cwd);
+      return { tabs: [...s.tabs, tab], activeTabId: tab.id, attachment: null, selectedBlocks: [] };
     }),
   removeTab: (id) =>
     set((s) => {
@@ -87,9 +124,22 @@ export const useTerminal = create<TerminalState>((set) => ({
       if (tabs.length === 0) tabs = [newTab()];
       const activeTabId =
         s.activeTabId === id ? tabs[Math.min(i, tabs.length - 1)].id : s.activeTabId;
-      return { tabs, activeTabId, attachment: activeTabId === s.activeTabId ? s.attachment : null };
+      return activeTabId === s.activeTabId
+        ? { tabs }
+        : { tabs, activeTabId, attachment: null, selectedBlocks: [] };
     }),
   updateTab: (id, fn) => set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? fn(t) : t)) })),
+  renameTab: (id, title) =>
+    set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? { ...t, title: title.trim() } : t)) })),
+  moveTab: (id, index) =>
+    set((s) => {
+      const tab = s.tabs.find((t) => t.id === id);
+      if (!tab) return {};
+      const tabs = s.tabs.filter((t) => t !== tab);
+      tabs.splice(Math.max(0, Math.min(index, tabs.length)), 0, tab);
+      return { tabs };
+    }),
+  setRenamingTab: (renamingTabId) => set({ renamingTabId }),
   setMode: (mode) => set({ mode }),
   // Any edit invalidates the suggestion; terminal/suggest.ts looks for a new one.
   setInput: (input) => set({ input, suggestion: "", historyIndex: null }),
@@ -126,6 +176,16 @@ export const useTerminal = create<TerminalState>((set) => ({
   setAttachment: (attachment) => set({ attachment }),
   setAi: (ai) => set({ ai }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  setEditingWorkflow: (editingWorkflow) => set({ editingWorkflow }),
+  setWorkflowToRun: (workflowToRun) => set({ workflowToRun }),
+  toggleBlockSelected: (blockId) =>
+    set((s) => ({
+      selectedBlocks: s.selectedBlocks.includes(blockId)
+        ? s.selectedBlocks.filter((id) => id !== blockId)
+        : [...s.selectedBlocks, blockId],
+    })),
+  clearSelection: () => set({ selectedBlocks: [] }),
 }));
 
 export const selectActiveTab = (s: TerminalState) =>

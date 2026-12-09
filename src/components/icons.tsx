@@ -40,3 +40,11 @@ export function CloseIcon({ size = 12 }: IconProps) {
     </svg>
   );
 }
+
+export function EditIcon({ size = 13 }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={2} strokeLinejoin="round">
+      <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+    </svg>
+  );
+}
