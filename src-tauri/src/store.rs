@@ -173,6 +173,19 @@ impl Store {
             .optional()
     }
 
+    pub fn ask_delete(&self, id: &str) -> Result<()> {
+        self.conn
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM asks WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn asks_clear(&self) -> Result<()> {
+        self.conn.lock().unwrap().execute("DELETE FROM asks", [])?;
+        Ok(())
+    }
+
     /// Sorted by name.
     pub fn workflows(&self) -> Result<Vec<Workflow>> {
         let conn = self.conn.lock().unwrap();
@@ -263,6 +276,16 @@ pub fn ask_get(store: State<Store>, id: String) -> std::result::Result<Option<As
 }
 
 #[tauri::command]
+pub fn ask_delete(store: State<Store>, id: String) -> std::result::Result<(), String> {
+    store.ask_delete(&id).map_err(err)
+}
+
+#[tauri::command]
+pub fn asks_clear(store: State<Store>) -> std::result::Result<(), String> {
+    store.asks_clear().map_err(err)
+}
+
+#[tauri::command]
 pub fn workflows_list(store: State<Store>) -> std::result::Result<Vec<Workflow>, String> {
     store.workflows().map_err(err)
 }
@@ -326,6 +349,10 @@ mod tests {
         assert_eq!(recent[0].id, "2");
         assert_eq!(store.ask_get("1").unwrap(), Some(ask("1", 10)));
         assert_eq!(store.ask_get("nope").unwrap(), None);
+        store.ask_delete("2").unwrap();
+        assert_eq!(store.asks_recent(5).unwrap().len(), 1);
+        store.asks_clear().unwrap();
+        assert!(store.asks_recent(5).unwrap().is_empty());
     }
 
     #[test]

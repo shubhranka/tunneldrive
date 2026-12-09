@@ -1,5 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import styles from "./App.module.css";
+import { AgentStep } from "./components/AgentStep";
 import { AiBlock } from "./components/AiBlock";
 import { Block } from "./components/Block";
 import { CommandPalette } from "./components/CommandPalette";
@@ -106,6 +114,12 @@ export default function App() {
   const blocksRef = useRef<HTMLDivElement>(null);
   // The block list is swapped out while a full-screen program runs.
   const showBlocks = !tab.altScreen;
+  // Each agent task's newest step carries its controls.
+  const latestSteps = useMemo(() => {
+    const latest = new Map<string, string>();
+    tab.blocks.forEach((b) => b.kind === "agent" && latest.set(b.runId, b.id));
+    return new Set(latest.values());
+  }, [tab.blocks]);
 
   useEffect(() => {
     if (tabsLoaded) tabs.filter((t) => t.status === "starting").forEach((t) => startSession(t.id));
@@ -130,7 +144,14 @@ export default function App() {
             <>
               <div ref={blocksRef} className={styles.blocks}>
                 {tab.blocks.map((block) =>
-                  block.kind === "ai" ? (
+                  block.kind === "agent" ? (
+                    <AgentStep
+                      key={block.id}
+                      step={block}
+                      latest={latestSteps.has(block.id)}
+                      canRun={tab.status === "ready"}
+                    />
+                  ) : block.kind === "ai" ? (
                     <AiBlock
                       key={block.id}
                       block={block}

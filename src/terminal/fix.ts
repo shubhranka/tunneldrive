@@ -96,6 +96,8 @@ function canAutoFix(block: Block): boolean {
   // Without a key every failure would just say "add your key".
   if (!ai?.settings.autoFix || !aiUsable()) return false;
   return (
+    // An agent handles its own failures.
+    !block.source?.startsWith("agent:") &&
     block.exitCode !== null &&
     block.exitCode !== 0 &&
     !SIGNAL_EXITS.has(block.exitCode) &&

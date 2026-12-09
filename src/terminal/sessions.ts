@@ -11,6 +11,7 @@ import {
 } from "../lib/ipc";
 import { applyPtyEvents, lastCommand } from "../state/blocks";
 import { useTerminal } from "../state/terminal";
+import { agentPrompted, stopTabAgents } from "./agent";
 import { cancelAsk } from "./ai";
 import { cancelTabFixes, scheduleAutoFix } from "./fix";
 import { cancelWorkflow, continueWorkflow } from "./workflows";
@@ -89,10 +90,14 @@ function onEvents(tabId: string, events: PtyEvent[]) {
     ptyResize(tabId, size.cols, size.rows).catch(report);
   }
   if (result.prompted && result.tab.cwd) refreshContext(tabId, result.tab.cwd);
-  if (result.prompted) continueWorkflow(tabId);
+  if (result.prompted) {
+    continueWorkflow(tabId);
+    agentPrompted(tabId);
+  }
   if (result.tab.status === "exited") {
     started.delete(tabId);
     cancelWorkflow(tabId);
+    stopTabAgents(tabId);
   }
 }
 
@@ -131,6 +136,7 @@ export function closeSession(tabId: string) {
   tab?.blocks.forEach((b) => b.kind === "ai" && b.status === "streaming" && cancelAsk(tabId, b.id));
   cancelTabFixes(tabId);
   cancelWorkflow(tabId);
+  stopTabAgents(tabId);
   if (started.has(tabId)) ptyKill(tabId).catch(report);
   started.delete(tabId);
   altSinks.delete(tabId);

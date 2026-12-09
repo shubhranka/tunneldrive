@@ -2,6 +2,7 @@ import { Command, defaultFilter } from "cmdk";
 import { useState, type ReactNode } from "react";
 import { lastCommand } from "../state/blocks";
 import { selectActiveTab, tabLabel, useTerminal } from "../state/terminal";
+import { startAgent } from "../terminal/agent";
 import { askAi, updateAiSettings } from "../terminal/ai";
 import { suggestFix } from "../terminal/fix";
 import { closeSession, runCommand } from "../terminal/sessions";
@@ -83,6 +84,7 @@ export function CommandPalette() {
         ]
       : []),
     { id: "ask", label: "Ask AI", run: () => state.setMode("ask") },
+    { id: "agent", label: "Start an agent task", run: () => state.setMode("agent") },
     ...(last
       ? [
           {
@@ -223,6 +225,14 @@ export function CommandPalette() {
                 onSelect={select(() => askAi(tab.id, question))}
               >
                 <span className={styles.label}>Ask AI: {question}</span>
+              </Command.Item>
+              <Command.Item
+                value="start-agent"
+                className={styles.item}
+                forceMount
+                onSelect={select(() => startAgent(tab.id, question))}
+              >
+                <span className={styles.label}>Start agent task: {question}</span>
               </Command.Item>
             </Command.Group>
           )}

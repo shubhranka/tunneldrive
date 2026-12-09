@@ -1,6 +1,7 @@
 // Typed wrappers over the Rust commands in src-tauri/src (pty.rs, store.rs, ai/commands.rs).
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import type {
+  AgentAction,
   AiSettings,
   ContextChips,
   FileEdit,
@@ -79,6 +80,14 @@ export function askGet(id: string): Promise<SavedAsk | null> {
   return invoke("ask_get", { id });
 }
 
+export function askDelete(id: string): Promise<void> {
+  return invoke("ask_delete", { id });
+}
+
+export function asksClear(): Promise<void> {
+  return invoke("asks_clear");
+}
+
 // --- Workflows and open tabs -------------------------------------------------
 
 /** Sorted by name. */
@@ -152,6 +161,32 @@ export function aiFix(request: FixRequest, onEvents: (event: FixEvent) => void):
   const onEvent = new Channel<FixEvent>();
   onEvent.onmessage = onEvents;
   return invoke("ai_fix", { request, onEvent });
+}
+
+export type ChatMessage = { role: "user" | "assistant"; content: string };
+
+export type AgentStepResult = { thought: string; action: AgentAction };
+
+export type AgentEvent =
+  | { type: "started"; provider: string; model: string }
+  | { type: "done"; step: AgentStepResult }
+  | { type: "error"; message: string };
+
+export type AgentRequest = {
+  id: string;
+  messages: ChatMessage[];
+  /** Absolute current directory, to check edits against. */
+  cwd?: string;
+  shell?: ShellKind;
+};
+
+export function aiAgent(
+  request: AgentRequest,
+  onEvents: (event: AgentEvent) => void,
+): Promise<void> {
+  const onEvent = new Channel<AgentEvent>();
+  onEvent.onmessage = onEvents;
+  return invoke("ai_agent", { request, onEvent });
 }
 
 export type SuggestEvent =

@@ -9,7 +9,7 @@ const ATTACHED_CHARS = 12000;
 const SUGGEST_COMMANDS = 15;
 
 /** The end of a command's output, where errors usually are. */
-function outputTail(raw: string, max: number): string {
+export function outputTail(raw: string, max: number): string {
   const text = plainOutput(raw).trimEnd();
   if (text.length <= max) return text;
   const cut = text.slice(-max);

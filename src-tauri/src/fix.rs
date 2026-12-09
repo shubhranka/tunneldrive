@@ -59,9 +59,14 @@ pub fn parse(text: &str) -> Result<Fix, String> {
     })
 }
 
+/// Checks that every edit applies, without writing anything.
+pub fn check(cwd: &Path, edits: &[Edit]) -> Result<(), String> {
+    plan(cwd, edits).map(|_| ())
+}
+
 /// Drops the edits when any of them can't be applied, so a fix is never half applied.
 pub fn validate(mut fix: Fix, cwd: &Path) -> Fix {
-    if let Err(e) = plan(cwd, &fix.edits) {
+    if let Err(e) = check(cwd, &fix.edits) {
         fix.edits.clear();
         fix.note = Some(format!(
             "The suggested edit can't be applied automatically: {e}"

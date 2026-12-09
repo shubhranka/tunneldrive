@@ -1,4 +1,4 @@
-export type InputMode = "cmd" | "ask";
+export type InputMode = "cmd" | "ask" | "agent";
 
 export type ShellKind = "zsh" | "bash" | "fish" | "other";
 
@@ -68,7 +68,49 @@ export type AiBlock = {
   contextLabel?: string;
 };
 
-export type Entry = Block | AiBlock;
+export type AgentAction =
+  | { type: "run"; command: string }
+  /** `note` says why the edits can't be applied; they are empty then. */
+  | { type: "edit"; edits: FileEdit[]; note: string | null }
+  | { type: "done"; summary: string };
+
+/**
+ * thinking: waiting for the model; pending: waiting for approval; running: the
+ * command runs or the edits are being written; done: finished (or applied);
+ * skipped/stopped: by the user; error: the model or the step failed.
+ */
+export type AgentStepStatus =
+  "thinking" | "pending" | "running" | "done" | "skipped" | "stopped" | "error";
+
+/** One step of an agent task; the task's steps follow each other in the tab. */
+export type AgentBlock = {
+  kind: "agent";
+  id: string;
+  runId: string;
+  /** Set on the task's first step, which shows it. */
+  task?: string;
+  thought?: string;
+  action?: AgentAction;
+  status: AgentStepStatus;
+  error?: string;
+  /** Backup id once edits are written. */
+  backup?: string;
+  /** The command looks destructive, so it always waits for approval. */
+  risky?: boolean;
+};
+
+/** An agent task in a tab. */
+export type AgentRun = {
+  id: string;
+  tabId: string;
+  task: string;
+  /** Run safe steps without asking. */
+  autoRun: boolean;
+  status: "working" | "finished" | "stopped";
+  steps: number;
+};
+
+export type Entry = Block | AiBlock | AgentBlock;
 
 export type ContextChips = {
   cwd: string;

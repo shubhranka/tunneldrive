@@ -4,6 +4,7 @@ import App from "./App";
 import { applyPtyEvents } from "./state/blocks";
 import { useTerminal } from "./state/terminal";
 import { scheduleAutoFix } from "./terminal/fix";
+import { agentPrompted, agentSource } from "./terminal/agent";
 import { continueWorkflow } from "./terminal/workflows";
 import type { Block } from "./types";
 
@@ -293,6 +294,22 @@ describe("App (design mock)", () => {
     });
   });
 
+  it("deletes one recent ask and clears them all after confirming", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Why is port 3000 busy?" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Why is port 3000 busy?" }),
+      ).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.getByRole("button", { name: "Squash last 3 commits" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear all?" }));
+    await waitFor(() =>
+      expect(screen.getByText("Questions you ask the AI show up here")).toBeInTheDocument(),
+    );
+  });
+
   describe("tabs, workflows and the palette", () => {
     const tabNames = () => screen.getAllByRole("tab").map((t) => t.textContent);
     const lastHistory = () => useTerminal.getState().history.slice(-1)[0];
@@ -435,6 +452,76 @@ describe("App (design mock)", () => {
       expect(screen.getByRole("tab", { selected: true })).toHaveTextContent("deploy-prod");
       key("(", "Digit9");
       expect(screen.getAllByRole("tab")[3]).toHaveAttribute("aria-selected", "true");
+    });
+  });
+
+  describe("agent tasks", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const start = (task: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+      const input = screen.getByLabelText("Command or question");
+      fireEvent.change(input, { target: { value: task } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      act(() => vi.advanceTimersByTime(500));
+    };
+    const steps = () => useTerminal.getState().tabs[0].blocks.filter((b) => b.kind === "agent");
+    /** The shell finishes the command the newest step ran. */
+    const finishStep = (exitCode: number) => {
+      const step = steps().slice(-1)[0];
+      act(() => {
+        useTerminal.getState().updateTab("t1", (t) => ({
+          ...t,
+          blocks: [
+            ...t.blocks,
+            {
+              kind: "command",
+              id: crypto.randomUUID(),
+              cwd: "~/acme/api",
+              command: "npm test -- auth",
+              output: "Tests: 12 passed",
+              exitCode,
+              source: agentSource(step.id),
+            },
+          ],
+        }));
+        agentPrompted("t1");
+      });
+      act(() => vi.advanceTimersByTime(500));
+    };
+
+    it("proposes a step, runs it when approved, and continues until done", () => {
+      render(<App />);
+      start("make the auth tests pass");
+      const task = screen.getByRole("region", { name: "Agent task: make the auth tests pass" });
+      expect(task).toHaveTextContent("Run the failing test");
+      fireEvent.click(within(task).getByRole("button", { name: "Run" }));
+      expect(useTerminal.getState().history.slice(-1)[0]).toBe("npm test -- auth");
+      expect(task).toHaveTextContent("Running below…");
+      finishStep(0);
+      expect(screen.getByText(/the task ends here/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Stop task" })).not.toBeInTheDocument();
+      expect(useTerminal.getState().mode).toBe("cmd");
+    });
+
+    it("runs safe steps by itself with auto-run on", () => {
+      render(<App />);
+      start("check the tests");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Auto-run safe steps" }));
+      expect(steps()[0]).toHaveProperty("status", "running");
+    });
+
+    it("skips a step and stops the task", () => {
+      render(<App />);
+      start("check the tests");
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+      expect(screen.getByText("Skipped")).toBeInTheDocument();
+      expect(steps()).toHaveLength(2);
+      fireEvent.click(screen.getByRole("button", { name: "Stop task" }));
+      expect(steps().map((s) => s.status)).toEqual(["skipped", "stopped"]);
+      act(() => vi.advanceTimersByTime(500));
+      expect(steps()[1]).toHaveProperty("status", "stopped");
     });
   });
 });

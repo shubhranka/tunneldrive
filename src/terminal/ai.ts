@@ -5,7 +5,9 @@ import {
   aiCancel,
   aiSettingsGet,
   aiSettingsSet,
+  askDelete,
   askGet,
+  asksClear,
   asksRecent,
   historyLoad,
   inTauri,
@@ -125,6 +127,22 @@ export async function openAsk(askId: string) {
     model: ask.model,
     contextLabel: ask.contextLabel ?? undefined,
   });
+}
+
+/** Removes a saved answer from Recent asks. Answers already shown in tabs stay. */
+export async function deleteAsk(id: string) {
+  if (inTauri()) await askDelete(id);
+  useTerminal.setState((s) => ({ recentAsks: s.recentAsks.filter((a) => a.id !== id) }));
+  // Show the next older one in its place.
+  if (inTauri()) {
+    const asks = await asksRecent(RECENT_ASKS);
+    useTerminal.setState({ recentAsks: asks.map(toItem) });
+  }
+}
+
+export async function clearAsks() {
+  if (inTauri()) await asksClear();
+  useTerminal.setState({ recentAsks: [] });
 }
 
 /** Loads command history, recent asks and AI settings from the backend. */

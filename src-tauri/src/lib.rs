@@ -1,3 +1,4 @@
+mod agent;
 mod ai;
 mod context;
 mod fix;
@@ -34,6 +35,8 @@ pub fn run() {
             store::history_add,
             store::asks_recent,
             store::ask_get,
+            store::ask_delete,
+            store::asks_clear,
             store::workflows_list,
             store::workflow_save,
             store::workflow_delete,
@@ -42,6 +45,7 @@ pub fn run() {
             ai::commands::ai_ask,
             ai::commands::ai_cancel,
             ai::commands::ai_fix,
+            ai::commands::ai_agent,
             ai::commands::ai_suggest,
             ai::commands::fix_apply,
             ai::commands::fix_undo,

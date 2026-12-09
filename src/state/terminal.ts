@@ -8,7 +8,7 @@ import {
   mockTabs,
   mockWorkflows,
 } from "../mocks/session";
-import type { InputMode, SidebarItem, Tab, Workflow } from "../types";
+import type { AgentRun, InputMode, SidebarItem, Tab, Workflow } from "../types";
 
 export const ACCENTS = ["#7AA2F7", "#A3E635", "#F2A33A", "#C4A1FF"] as const;
 
@@ -42,6 +42,8 @@ type TerminalState = {
   workflowToRun: Workflow | null;
   /** Selected command blocks in the active tab, for "Save as workflow". */
   selectedBlocks: string[];
+  /** Agent tasks by id (terminal/agent.ts). */
+  agentRuns: Record<string, AgentRun>;
 
   setActiveTab: (id: string) => void;
   /** Opens a tab starting in `startCwd`, by default the active tab's directory. */
@@ -106,6 +108,7 @@ export const useTerminal = create<TerminalState>((set) => ({
   editingWorkflow: null,
   workflowToRun: null,
   selectedBlocks: [],
+  agentRuns: {},
 
   setActiveTab: (id) =>
     set((s) =>

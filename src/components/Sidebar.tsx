@@ -1,32 +1,57 @@
 import { providerLabel } from "../lib/providers";
 import { useTerminal } from "../state/terminal";
-import { openAsk } from "../terminal/ai";
+import { useEffect, useState } from "react";
+import { clearAsks, deleteAsk, openAsk } from "../terminal/ai";
 import { newWorkflow, startWorkflow } from "../terminal/workflows";
-import type { SidebarItem } from "../types";
-import { EditIcon, PlusIcon } from "./icons";
+import { CloseIcon, EditIcon, PlusIcon } from "./icons";
 import styles from "./Sidebar.module.css";
 
-type SectionProps = {
-  title: string;
-  items: SidebarItem[];
-  empty: string;
-  onOpen?: (id: string) => void;
-};
+function report(error: unknown) {
+  console.error("[TunnelDrive]", error);
+}
 
-function Section({ title, items, empty, onOpen }: SectionProps) {
+function RecentAsks() {
+  const asks = useTerminal((s) => s.recentAsks);
+  // Clearing deletes every saved answer, so it takes a second click.
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return;
+    const id = setTimeout(() => setConfirming(false), 3000);
+    return () => clearTimeout(id);
+  }, [confirming]);
+
+  const clear = () => {
+    if (!confirming) return setConfirming(true);
+    setConfirming(false);
+    clearAsks().catch(report);
+  };
+
   return (
     <div className={styles.section}>
-      <div className={styles.heading}>{title}</div>
-      {items.length === 0 && <div className={styles.empty}>{empty}</div>}
-      {items.map((item) => (
-        <button
-          key={item.id}
-          className={styles.item}
-          title={item.label}
-          onClick={() => onOpen?.(item.id)}
-        >
-          {item.label}
-        </button>
+      <div className={styles.headingRow}>
+        <div className={styles.heading}>Recent asks</div>
+        {asks.length > 0 && (
+          <button className={styles.clear} onClick={clear}>
+            {confirming ? "Clear all?" : "Clear all"}
+          </button>
+        )}
+      </div>
+      {asks.length === 0 && (
+        <div className={styles.empty}>Questions you ask the AI show up here</div>
+      )}
+      {asks.map((ask) => (
+        <div key={ask.id} className={styles.row}>
+          <button className={styles.item} title={ask.label} onClick={() => openAsk(ask.id)}>
+            {ask.label}
+          </button>
+          <button
+            aria-label={`Delete ${ask.label}`}
+            className={styles.icon}
+            onClick={() => deleteAsk(ask.id).catch(report)}
+          >
+            <CloseIcon />
+          </button>
+        </div>
       ))}
     </div>
   );
@@ -65,7 +90,6 @@ function Workflows() {
 }
 
 export function Sidebar() {
-  const recentAsks = useTerminal((s) => s.recentAsks);
   const ai = useTerminal((s) => s.ai);
   const setSettingsOpen = useTerminal((s) => s.setSettingsOpen);
   const provider = ai?.settings.provider;
@@ -73,12 +97,7 @@ export function Sidebar() {
   return (
     <nav aria-label="Sessions and workflows" className={styles.sidebar}>
       <Workflows />
-      <Section
-        title="Recent asks"
-        items={recentAsks}
-        empty="Questions you ask the AI show up here"
-        onOpen={openAsk}
-      />
+      <RecentAsks />
       <div className={styles.spacer} />
       <button className={styles.model} onClick={() => setSettingsOpen(true)}>
         AI model{" "}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { selectActiveTab, useTerminal } from "../state/terminal";
+import { startAgent } from "../terminal/agent";
 import { askAi } from "../terminal/ai";
 import { restartSession, runCommand, sendInput } from "../terminal/sessions";
 import { dismissSuggestion, suggestFor } from "../terminal/suggest";
@@ -10,6 +11,7 @@ import { ArrowIcon } from "./icons";
 const MODES: { mode: InputMode; label: string }[] = [
   { mode: "cmd", label: "Command" },
   { mode: "ask", label: "Ask AI" },
+  { mode: "agent", label: "Agent" },
 ];
 
 const PLACEHOLDER: Record<SessionStatus, string> = {
@@ -23,6 +25,8 @@ const PLACEHOLDER: Record<SessionStatus, string> = {
 export const EXPLAIN_QUESTION = "What happened here? If something went wrong, how do I fix it?";
 
 const ASK_HINT = "Enter asks · ⌘I attaches the last command · Esc removes it";
+
+const AGENT_HINT = "Enter starts the task · each step asks before it runs";
 
 const HINT: Record<SessionStatus, string> = {
   starting: "",
@@ -62,8 +66,17 @@ export function Composer() {
     setMode("cmd");
   };
 
+  const startTask = () => {
+    const task = input.trim();
+    if (!task) return;
+    startAgent(tab.id, task);
+    setInput("");
+    setMode("cmd");
+  };
+
   const submit = () => {
     if (mode === "ask") return ask();
+    if (mode === "agent") return startTask();
     if (status === "exited") return restartSession(tab.id);
     if (status === "running") {
       sendInput(tab.id, input + "\r");
@@ -94,6 +107,8 @@ export function Composer() {
       acceptSuggestion();
     } else if (e.key === "Escape" && suggestion) {
       dismissSuggestion();
+    } else if (e.key === "Escape" && mode === "agent") {
+      setMode("cmd");
     } else if (e.key === "Escape" && mode === "ask") {
       if (attachment) setAttachment(null);
       else setMode("cmd");
@@ -114,9 +129,11 @@ export function Composer() {
   const placeholder =
     mode === "cmd"
       ? PLACEHOLDER[status]
-      : attachedLabel
-        ? "Ask about this command, or press Enter to explain it"
-        : "Ask anything about your terminal…";
+      : mode === "agent"
+        ? "Describe a task, like “make the auth tests pass”"
+        : attachedLabel
+          ? "Ask about this command, or press Enter to explain it"
+          : "Ask anything about your terminal…";
 
   return (
     <div className={styles.composer}>
@@ -186,7 +203,9 @@ export function Composer() {
             </button>
           ))}
         </div>
-        <span className={styles.hint}>{mode === "ask" ? ASK_HINT : HINT[status]}</span>
+        <span className={styles.hint}>
+          {mode === "ask" ? ASK_HINT : mode === "agent" ? AGENT_HINT : HINT[status]}
+        </span>
         <div className={styles.spacer} />
         <button
           aria-label="Run"

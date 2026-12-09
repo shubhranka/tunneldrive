@@ -1,6 +1,9 @@
 //! Tauri commands for asking the AI and managing its settings.
 
-use super::{AiError, AiSettings, ChatRequest, ProviderKind, prompt, provider, stream_chat};
+use super::{
+    AiError, AiSettings, ChatRequest, Message, ProviderKind, prompt, provider, stream_chat,
+};
+use crate::agent::{self, Step};
 use crate::fix::{self, Edit, Fix};
 use crate::pty::PtyManager;
 use crate::secrets::{self, KeySource};
@@ -252,6 +255,89 @@ pub fn ai_fix(
         let event = match suggest_fix(provider.as_ref(), &client, &model, request).await {
             Ok(fix) => FixEvent::Done { fix },
             Err(message) => FixEvent::Error { message },
+        };
+        let _ = on_event.send(event);
+    });
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRequest {
+    pub id: String,
+    /// The task and every step so far, as the app keeps them.
+    pub messages: Vec<Message>,
+    /// Absolute current directory; edits are checked against it.
+    pub cwd: Option<String>,
+    pub shell: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AgentEvent {
+    Started { provider: String, model: String },
+    Done { step: Step },
+    Error { message: String },
+}
+
+async fn agent_step(
+    provider: &dyn super::AiProvider,
+    client: &Client,
+    model: &str,
+    request: AgentRequest,
+) -> Result<Step, String> {
+    let system = prompt::agent_system(request.shell.as_deref().unwrap_or("zsh"));
+    let req = ChatRequest {
+        model,
+        system: &system,
+        messages: &request.messages,
+        json: true,
+    };
+    let mut answer = String::new();
+    stream_chat(provider, client, &req, |text| answer.push_str(text))
+        .await
+        .map_err(|e| e.message().to_string())?;
+    let step = agent::parse(&answer)?;
+    let Some(cwd) = request.cwd else {
+        return Ok(step);
+    };
+    async_runtime::spawn_blocking(move || agent::validate(step, &PathBuf::from(cwd)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Asks the strong model for the next step of an agent task.
+#[tauri::command]
+pub fn ai_agent(
+    app: AppHandle,
+    ai: State<AiManager>,
+    store: State<Store>,
+    request: AgentRequest,
+    on_event: Channel<AgentEvent>,
+) {
+    let settings = load_settings(&store);
+    let provider = match provider(&settings) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = on_event.send(AgentEvent::Error {
+                message: e.message().to_string(),
+            });
+            return;
+        }
+    };
+    let model = settings.get(settings.provider).strong_model.clone();
+    let client = ai.client.clone();
+    track(&app, request.id.clone(), async move {
+        let _ = on_event.send(AgentEvent::Started {
+            provider: provider.name().into(),
+            model: model.clone(),
+        });
+        let event = match agent_step(provider.as_ref(), &client, &model, request).await {
+            Ok(step) => AgentEvent::Done { step },
+            Err(message) => AgentEvent::Error { message },
         };
         let _ = on_event.send(event);
     });

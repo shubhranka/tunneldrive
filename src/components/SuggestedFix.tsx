@@ -8,7 +8,7 @@ const PREFIX: Record<DiffLine["kind"], string> = { add: "+ ", del: "- ", ctx: " 
 
 type Props = { tabId: string; block: Block; fix: FixState; canRun: boolean };
 
-function Diff({ edit }: { edit: FileEdit }) {
+export function Diff({ edit }: { edit: FileEdit }) {
   return (
     <figure className={styles.file}>
       <figcaption className={styles.path}>
