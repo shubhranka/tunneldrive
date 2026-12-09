@@ -2,6 +2,7 @@
 import {
   historyAdd,
   inTauri,
+  ptyKill,
   ptyResize,
   ptySpawn,
   ptyWrite,
@@ -10,7 +11,12 @@ import {
 } from "../lib/ipc";
 import { applyPtyEvents } from "../state/blocks";
 import { useTerminal } from "../state/terminal";
+import { cancelAsk } from "./ai";
 import type { Tab } from "../types";
+
+// Running shells call back into this module and the reducer it uses, so a hot
+// update would leave them on the old code. Reload the page instead (dev only).
+import.meta.hot?.accept(() => location.reload());
 
 const started = new Set<string>();
 const contextRequests = new Map<string, number>();
@@ -106,6 +112,17 @@ export function restartSession(tabId: string) {
   startSession(tabId);
 }
 
+/** Closes a tab and ends its shell. */
+export function closeSession(tabId: string) {
+  const tab = getTab(tabId);
+  tab?.blocks.forEach((b) => b.kind === "ai" && b.status === "streaming" && cancelAsk(tabId, b.id));
+  if (started.has(tabId)) ptyKill(tabId).catch(report);
+  started.delete(tabId);
+  altSinks.delete(tabId);
+  contextRequests.delete(tabId);
+  useTerminal.getState().removeTab(tabId);
+}
+
 // --- Input ------------------------------------------------------------------
 
 export function sendInput(tabId: string, data: string) {
@@ -113,13 +130,13 @@ export function sendInput(tabId: string, data: string) {
   ptyWrite(tabId, data).catch(report);
 }
 
-/** Runs a command at the prompt. */
-export function runCommand(tabId: string, command: string) {
+/** Runs a command at the prompt. `source` tags the block it creates (see Block.source). */
+export function runCommand(tabId: string, command: string, source?: string) {
   const tab = getTab(tabId);
   if (!tab || tab.status !== "ready") return;
   useTerminal.getState().pushHistory(command);
   if (inTauri()) historyAdd(command).catch(report);
-  updateTab(tabId, (t) => ({ ...t, pendingCommand: command }));
+  updateTab(tabId, (t) => ({ ...t, pendingCommand: command, pendingSource: source }));
   // Bracketed paste makes zsh and fish insert the text literally, so tabs and
   // newlines don't trigger completion or run early. bash 3.2 lacks it.
   const literal = tab.shell === "zsh" || tab.shell === "fish";

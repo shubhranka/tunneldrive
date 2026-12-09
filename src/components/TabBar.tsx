@@ -1,5 +1,6 @@
 import { tabLabel, useTerminal } from "../state/terminal";
-import { PlusIcon } from "./icons";
+import { closeSession } from "../terminal/sessions";
+import { CloseIcon, PlusIcon } from "./icons";
 import styles from "./TabBar.module.css";
 
 export function TabBar() {
@@ -13,17 +14,32 @@ export function TabBar() {
       <div role="tablist" aria-label="Sessions" className={styles.tabs}>
         {tabs.map((tab) => {
           const active = tab.id === activeTabId;
+          const label = tabLabel(tab);
           return (
-            <button
+            <div
               key={tab.id}
-              role="tab"
-              aria-selected={active}
               className={active ? `${styles.tab} ${styles.active}` : styles.tab}
-              onClick={() => setActiveTab(tab.id)}
+              // Middle-click closes, as in browsers.
+              onAuxClick={(e) => e.button === 1 && closeSession(tab.id)}
             >
-              {active && <span className={styles.dot} />}
-              {tabLabel(tab)}
-            </button>
+              <button
+                role="tab"
+                aria-selected={active}
+                className={styles.select}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {active && <span className={styles.dot} />}
+                {label}
+              </button>
+              <button
+                aria-label={`Close ${label}`}
+                title="Close tab"
+                className={styles.close}
+                onClick={() => closeSession(tab.id)}
+              >
+                <CloseIcon />
+              </button>
+            </div>
           );
         })}
       </div>

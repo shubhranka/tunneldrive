@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
+import { applyPtyEvents } from "./state/blocks";
 import { useTerminal } from "./state/terminal";
 
 const initial = useTerminal.getState();
@@ -129,5 +130,52 @@ describe("App (design mock)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /AI model/ })).toHaveTextContent("Ollama");
+  });
+
+  it("shows when a suggested command ran and offers to run it again", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    const input = screen.getByLabelText("Command or question");
+    fireEvent.change(input, { target: { value: "port?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const answer = screen.getByRole("region", { name: "AI answer: port?" });
+    await within(answer).findByRole("button", { name: "Copy answer" });
+
+    fireEvent.click(within(answer).getAllByRole("button", { name: "Run" })[0]);
+    expect(within(answer).getByText("Starting…")).toBeInTheDocument();
+
+    const shell = (events: Parameters<typeof applyPtyEvents>[1]) =>
+      act(() =>
+        useTerminal.getState().updateTab("t1", (t) => applyPtyEvents(t, events, 0, () => "c1").tab),
+      );
+    shell([{ type: "commandStart", command: "lsof -i :3000", cwd: null }]);
+    expect(within(answer).getByRole("button", { name: "Running…" })).toBeInTheDocument();
+    shell([{ type: "commandEnd", exitCode: 0 }]);
+    expect(within(answer).getByRole("button", { name: "✓ Ran" })).toBeInTheDocument();
+    expect(within(answer).getByRole("button", { name: "Run again" })).toBeInTheDocument();
+    // The other suggestion hasn't run.
+    expect(within(answer).getByRole("button", { name: "Run" })).toBeInTheDocument();
+  });
+
+  it("closes tabs and keeps at least one", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Close api-server" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.getByRole("tab", { name: "deploy-prod" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close scratch" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close deploy-prod" }));
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+  });
+
+  it("shows a typing indicator until the answer starts", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
+    const input = screen.getByLabelText("Command or question");
+    fireEvent.change(input, { target: { value: "hi" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByRole("status", { name: "Thinking" })).toBeInTheDocument();
   });
 });

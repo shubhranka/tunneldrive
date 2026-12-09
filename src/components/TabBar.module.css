@@ -17,17 +17,55 @@
 
 .tab {
   height: 30px;
-  padding: 0 14px;
+  box-sizing: border-box;
+  padding: 0 4px 0 14px;
   border-radius: var(--radius-md);
   border: 1px solid transparent;
-  background: transparent;
   color: var(--text-tab);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tab:hover {
+  color: var(--text);
+}
+
+.select {
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
   font-size: 13px;
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.tab:hover {
+.select:focus-visible {
+  outline-offset: 3px;
+}
+
+/* Shown on the active tab, and on others while hovered or focused. */
+.close {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+.active .close,
+.tab:hover .close,
+.close:focus-visible {
+  opacity: 1;
+}
+.close:hover {
+  background: var(--bg-chip);
   color: var(--text);
 }
 

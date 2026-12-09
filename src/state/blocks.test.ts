@@ -65,6 +65,13 @@ describe("applyPtyEvents", () => {
     expect(done.blocks[0]).toMatchObject({ output: "a\r\nb\r\n", exitCode: 2, durationMs: 450 });
   });
 
+  it("tags the block with where the command came from", () => {
+    const tab = { ...baseTab, status: "ready" as const, pendingSource: "ai1:2" };
+    const { tab: next } = apply(tab, [{ type: "commandStart", command: "ls", cwd }]);
+    expect(command(next).source).toBe("ai1:2");
+    expect(next.pendingSource).toBeUndefined();
+  });
+
   it("falls back to the command the UI sent", () => {
     const tab = { ...baseTab, status: "ready" as const, pendingCommand: "make" };
     const { tab: next } = apply(tab, [{ type: "commandStart", command: null, cwd: null }]);

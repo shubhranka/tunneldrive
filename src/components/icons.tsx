@@ -32,3 +32,11 @@ export function ArrowIcon({ size = 16 }: IconProps) {
     </svg>
   );
 }
+
+export function CloseIcon({ size = 12 }: IconProps) {
+  return (
+    <svg {...base} width={size} height={size} strokeWidth={2.2}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}

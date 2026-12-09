@@ -53,6 +53,7 @@ export function applyPtyEvents(
           cwd: e.cwd?.display ?? tab.context?.cwd ?? "",
           gitBranch: tab.context?.git?.branch,
           command: e.command ?? tab.pendingCommand ?? "",
+          source: tab.pendingSource,
           output: "",
           exitCode: null,
           startedAt: now,
@@ -61,6 +62,7 @@ export function applyPtyEvents(
           ...tab,
           status: "running",
           pendingCommand: undefined,
+          pendingSource: undefined,
           blocks: [...tab.blocks, block],
         };
         break;

@@ -34,6 +34,8 @@ type TerminalState = {
 
   setActiveTab: (id: string) => void;
   addTab: () => void;
+  /** Removes a tab; the last one is replaced with a fresh tab. Use closeSession to also end its shell. */
+  removeTab: (id: string) => void;
   updateTab: (id: string, fn: (tab: Tab) => Tab) => void;
   setMode: (mode: InputMode) => void;
   setInput: (input: string) => void;
@@ -76,6 +78,16 @@ export const useTerminal = create<TerminalState>((set) => ({
     set((s) => {
       const tab = newTab();
       return { tabs: [...s.tabs, tab], activeTabId: tab.id };
+    }),
+  removeTab: (id) =>
+    set((s) => {
+      const i = s.tabs.findIndex((t) => t.id === id);
+      if (i === -1) return {};
+      let tabs = s.tabs.filter((t) => t.id !== id);
+      if (tabs.length === 0) tabs = [newTab()];
+      const activeTabId =
+        s.activeTabId === id ? tabs[Math.min(i, tabs.length - 1)].id : s.activeTabId;
+      return { tabs, activeTabId, attachment: activeTabId === s.activeTabId ? s.attachment : null };
     }),
   updateTab: (id, fn) => set((s) => ({ tabs: s.tabs.map((t) => (t.id === id ? fn(t) : t)) })),
   setMode: (mode) => set({ mode }),

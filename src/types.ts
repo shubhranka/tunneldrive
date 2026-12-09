@@ -27,6 +27,8 @@ export type Block = {
   startedAt?: number;
   durationMs?: number;
   fix?: SuggestedFix;
+  /** Set when the command was run from an AI answer: "<ai block id>:<segment index>". */
+  source?: string;
 };
 
 export type AiStatus = "streaming" | "done" | "error" | "cancelled";
@@ -67,6 +69,8 @@ export type Tab = {
   altScreen: boolean;
   /** Command text sent to the shell, used when the shell doesn't report it (bash). */
   pendingCommand?: string;
+  /** Where the pending command came from; copied to its block as `source`. */
+  pendingSource?: string;
 };
 
 export type SidebarItem = { id: string; label: string };

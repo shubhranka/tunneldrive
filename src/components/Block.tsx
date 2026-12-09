@@ -45,6 +45,7 @@ export const Block = memo(function Block({ block, tabId, canRerun }: Props) {
 
   return (
     <section
+      id={`block-${block.id}`}
       aria-label={label}
       className={failed ? `${styles.block} ${styles.failed}` : styles.block}
     >
