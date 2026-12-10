@@ -73,6 +73,17 @@
 .check input {
   accent-color: var(--accent);
 }
+.check:has(input:disabled) {
+  color: var(--text-ghost);
+}
+/* A note under a checkbox, lined up with its label. */
+.checkHelp {
+  margin: -8px 0 0;
+  padding-left: 28px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
 
 .help {
   color: var(--text-ghost);

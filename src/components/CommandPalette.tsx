@@ -129,15 +129,26 @@ export function CommandPalette() {
     ...(ai
       ? [
           {
-            id: "toggle-autosuggest",
-            label: `Turn ${ai.autosuggest ? "off" : "on"} AI command completion`,
-            run: () => updateAiSettings({ autosuggest: !ai.autosuggest }).catch(report),
+            id: "toggle-manual-only",
+            label: ai.manualOnly
+              ? "Let the AI help automatically again"
+              : "Only send to the AI when I press a button",
+            run: () => updateAiSettings({ manualOnly: !ai.manualOnly }).catch(report),
           },
-          {
-            id: "toggle-autofix",
-            label: `Turn ${ai.autoFix ? "off" : "on"} fix suggestions for failed commands`,
-            run: () => updateAiSettings({ autoFix: !ai.autoFix }).catch(report),
-          },
+          ...(ai.manualOnly
+            ? []
+            : [
+                {
+                  id: "toggle-autosuggest",
+                  label: `Turn ${ai.autosuggest ? "off" : "on"} AI command completion`,
+                  run: () => updateAiSettings({ autosuggest: !ai.autosuggest }).catch(report),
+                },
+                {
+                  id: "toggle-autofix",
+                  label: `Turn ${ai.autoFix ? "off" : "on"} fix suggestions for failed commands`,
+                  run: () => updateAiSettings({ autoFix: !ai.autoFix }).catch(report),
+                },
+              ]),
         ]
       : []),
   ];

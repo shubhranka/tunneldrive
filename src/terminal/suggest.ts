@@ -44,6 +44,7 @@ function canAskAi(input: string): boolean {
   const { ai } = useTerminal.getState();
   return (
     !!ai?.settings.autosuggest &&
+    !ai.settings.manualOnly &&
     aiUsable() &&
     !input.includes("\n") &&
     input.trim().length >= AI_MIN_CHARS

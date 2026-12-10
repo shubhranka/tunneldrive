@@ -154,7 +154,22 @@ export function Settings() {
       <label className={styles.check}>
         <input
           type="checkbox"
-          checked={draft.autoFix}
+          checked={draft.manualOnly}
+          onChange={(e) => setDraft({ ...draft, manualOnly: e.target.checked })}
+        />
+        Only send to the AI when I press a button
+      </label>
+      {draft.manualOnly && (
+        <p className={styles.checkHelp}>
+          Nothing is sent when a command fails or while you type. Asking, Suggest fix and agent
+          tasks still work.
+        </p>
+      )}
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          disabled={draft.manualOnly}
+          checked={draft.autoFix && !draft.manualOnly}
           onChange={(e) => setDraft({ ...draft, autoFix: e.target.checked })}
         />
         Suggest a fix when a command fails
@@ -162,7 +177,8 @@ export function Settings() {
       <label className={styles.check}>
         <input
           type="checkbox"
-          checked={draft.autosuggest}
+          disabled={draft.manualOnly}
+          checked={draft.autosuggest && !draft.manualOnly}
           onChange={(e) => setDraft({ ...draft, autosuggest: e.target.checked })}
         />
         Complete commands with AI as I type

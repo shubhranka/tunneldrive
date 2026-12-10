@@ -167,6 +167,20 @@ describe("App (design mock)", () => {
     expect(screen.getByRole("button", { name: /AI model/ })).toHaveTextContent("Ollama");
   });
 
+  it("can keep the AI from being contacted without a click", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /AI model/ }));
+    const dialog = screen.getByRole("dialog", { name: "AI settings" });
+    const fix = within(dialog).getByLabelText("Suggest a fix when a command fails");
+    expect(fix).toBeChecked();
+    fireEvent.click(within(dialog).getByLabelText("Only send to the AI when I press a button"));
+    expect(fix).toBeDisabled();
+    expect(fix).not.toBeChecked();
+    expect(within(dialog).getByLabelText("Complete commands with AI as I type")).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(useTerminal.getState().ai?.settings.manualOnly).toBe(true));
+  });
+
   it("shows when a suggested command ran and offers to run it again", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
@@ -279,6 +293,10 @@ describe("App (design mock)", () => {
         ai: { settings: { ...ai.settings, autosuggest: false }, keys: { claude: "env" } },
       });
       expect(type("git commit -am ")).toBe("");
+      useTerminal.setState({
+        ai: { settings: { ...ai.settings, manualOnly: true }, keys: { claude: "env" } },
+      });
+      expect(type("git commit -am ")).toBe("");
     });
 
     it("drops an answer for text that has since changed", () => {
@@ -311,8 +329,8 @@ describe("App (design mock)", () => {
 
     it("suggests one automatically after a failure when a key is set", () => {
       const ai = useTerminal.getState().ai!;
-      const auto = (keys: typeof ai.keys, autoFix = true) => {
-        useTerminal.setState({ ai: { settings: { ...ai.settings, autoFix }, keys } });
+      const auto = (keys: typeof ai.keys, autoFix = true, manualOnly = false) => {
+        useTerminal.setState({ ai: { settings: { ...ai.settings, autoFix, manualOnly }, keys } });
         useTerminal.getState().dismissFix("b2");
         scheduleAutoFix("t1", "b2");
         act(() => vi.advanceTimersByTime(700));
@@ -321,6 +339,7 @@ describe("App (design mock)", () => {
       render(<App />);
       expect(auto({ claude: null })).not.toHaveProperty("fix.status");
       expect(auto({ claude: "env" }, false)).not.toHaveProperty("fix.status");
+      expect(auto({ claude: "env" }, true, true)).not.toHaveProperty("fix.status");
       expect(auto({ claude: "env" })).toHaveProperty("fix.status", "loading");
     });
   });

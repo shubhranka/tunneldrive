@@ -53,6 +53,8 @@ pub struct AiSettings {
     pub auto_fix: bool,
     /// Complete commands with the fast model when history has no match.
     pub autosuggest: bool,
+    /// Send nothing to the model unless the user asks; overrides the two above.
+    pub manual_only: bool,
 }
 
 impl Default for AiSettings {
@@ -68,6 +70,7 @@ impl Default for AiSettings {
             ollama: ProviderSettings::new("http://localhost:11434", "llama3.2", "llama3.2"),
             auto_fix: true,
             autosuggest: true,
+            manual_only: false,
         }
     }
 }
@@ -97,7 +100,7 @@ mod tests {
         let s = AiSettings::from_json(Some(r#"{"provider":"ollama"}"#));
         assert_eq!(s.provider, ProviderKind::Ollama);
         assert_eq!(s.claude.strong_model, "claude-opus-5-5");
-        assert!(s.auto_fix && s.autosuggest);
+        assert!(s.auto_fix && s.autosuggest && !s.manual_only);
         assert_eq!(
             AiSettings::from_json(Some("not json")),
             AiSettings::default()

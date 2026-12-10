@@ -151,6 +151,8 @@ export type AiSettings = {
   provider: ProviderKind;
   autoFix: boolean;
   autosuggest: boolean;
+  /** Send nothing to the AI unless the user asks; overrides autoFix and autosuggest. */
+  manualOnly: boolean;
 } & Record<ProviderKind, ProviderSettings>;
 
 /** Where a provider's API key comes from; null when there is none. */

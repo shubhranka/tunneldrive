@@ -94,7 +94,7 @@ export function suggestFix(tabId: string, blockId: string) {
 function canAutoFix(block: Block): boolean {
   const { ai } = useTerminal.getState();
   // Without a key every failure would just say "add your key".
-  if (!ai?.settings.autoFix || !aiUsable()) return false;
+  if (!ai?.settings.autoFix || ai.settings.manualOnly || !aiUsable()) return false;
   return (
     // An agent handles its own failures.
     !block.source?.startsWith("agent:") &&
