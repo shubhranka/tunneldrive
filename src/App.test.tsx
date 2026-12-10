@@ -49,6 +49,37 @@ describe("App (design mock)", () => {
     expect(screen.queryByText("Suggested fix")).not.toBeInTheDocument();
   });
 
+  it("offers Stop while a command runs", () => {
+    const running: Block = {
+      kind: "command",
+      id: "b3",
+      cwd: "~/acme/api",
+      command: "npm run dev",
+      output: "",
+      exitCode: null,
+      startedAt: Date.now(),
+    };
+    useTerminal.getState().updateTab("t1", (t) => ({
+      ...t,
+      status: "running",
+      blocks: [...t.blocks, running],
+    }));
+    render(<App />);
+    const block = screen.getByRole("region", { name: "Command block: npm run dev" });
+    expect(within(block).getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    const done = screen.getByRole("region", { name: "Command block: git pull --rebase" });
+    expect(within(done).queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+
+    act(() =>
+      useTerminal.getState().updateTab("t1", (t) => ({
+        ...t,
+        status: "ready",
+        blocks: t.blocks.map((b) => (b.id === "b3" ? { ...running, exitCode: 130 } : b)),
+      })),
+    );
+    expect(within(block).queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+  });
+
   it("switches and adds tabs", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("tab", { name: "scratch" }));

@@ -49,6 +49,14 @@ export function EditIcon({ size = 13 }: IconProps) {
   );
 }
 
+export function StopIcon({ size = 9 }: IconProps) {
+  return (
+    <svg aria-hidden width={size} height={size} viewBox="0 0 10 10">
+      <rect width="10" height="10" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** The TunnelDrive mark, from design/Logo 2 · Speed chevrons. */
 export function LogoMark({ size = 18 }: IconProps) {
   return (
