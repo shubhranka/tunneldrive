@@ -10,7 +10,8 @@ import {
 } from "../mocks/session";
 import type { AgentRun, InputMode, SidebarItem, Tab, Workflow } from "../types";
 
-export const ACCENTS = ["#7AA2F7", "#A3E635", "#F2A33A", "#C4A1FF"] as const;
+// From the logo design; the first is the default.
+export const ACCENTS = ["#F2A33A", "#B4F05A", "#7AA2F7", "#F07AA8"] as const;
 
 type TerminalState = {
   tabs: Tab[];

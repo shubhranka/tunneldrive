@@ -48,3 +48,23 @@ export function EditIcon({ size = 13 }: IconProps) {
     </svg>
   );
 }
+
+/** The TunnelDrive mark, from design/Logo 2 · Speed chevrons. */
+export function LogoMark({ size = 18 }: IconProps) {
+  return (
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      fill="none"
+      stroke="var(--accent)"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M8 12l20 20-20 20" strokeWidth={7} />
+      <path d="M30 19l13 13-13 13" strokeOpacity={0.6} strokeWidth={5.5} />
+      <path d="M46 25l7 7-7 7" strokeOpacity={0.3} strokeWidth={4} />
+    </svg>
+  );
+}

@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { tabLabel, useTerminal } from "../state/terminal";
 import { closeSession } from "../terminal/sessions";
 import type { Tab } from "../types";
-import { CloseIcon, PlusIcon } from "./icons";
+import { CloseIcon, LogoMark, PlusIcon } from "./icons";
 import styles from "./TabBar.module.css";
 
 /** Edits a tab's title in place. Clearing it labels the tab after its directory again. */
@@ -54,6 +54,9 @@ export function TabBar() {
 
   return (
     <div className={styles.bar}>
+      <span className={styles.logo} title="TunnelDrive">
+        <LogoMark />
+      </span>
       <div role="tablist" aria-label="Sessions" className={styles.tabs}>
         {tabs.map((tab, index) => {
           const active = tab.id === activeTabId;

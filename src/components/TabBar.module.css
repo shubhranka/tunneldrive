@@ -9,6 +9,11 @@
   background: var(--bg-titlebar);
 }
 
+.logo {
+  display: flex;
+  padding: 0 10px 0 4px;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
