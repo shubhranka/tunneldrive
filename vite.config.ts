@@ -1,5 +1,5 @@
-/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
+import { configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
@@ -34,6 +34,8 @@ export default defineConfig(() => ({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // The extension has its own tests (`npm test` in vscode/).
+    exclude: [...configDefaults.exclude, "vscode/**"],
     css: { modules: { classNameStrategy: "non-scoped" as const } },
   },
 }));

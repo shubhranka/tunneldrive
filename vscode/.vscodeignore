@@ -1,0 +1,8 @@
+# Only the bundled extension, the sidecar binary and the listing files ship.
+**
+!out/extension.cjs
+!bin/**
+!package.json
+!README.md
+!LICENSE
+!icon.png

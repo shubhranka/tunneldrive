@@ -1,0 +1,15 @@
+{
+  // Open the vscode/ folder in VS Code and press F5: builds the sidecar and the
+  // extension, then opens an Extension Development Host with it loaded.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run TunnelDrive extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
+      "outFiles": ["${workspaceFolder}/out/**/*.cjs"],
+      "preLaunchTask": "build"
+    }
+  ]
+}

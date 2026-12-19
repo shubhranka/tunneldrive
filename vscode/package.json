@@ -1,0 +1,91 @@
+{
+  "name": "tunneldrive",
+  "displayName": "TunnelDrive",
+  "description": "The TunnelDrive AI terminal in VS Code's terminal panel",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "publisher": "tunneldrive",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shubhranka/tunneldrive.git",
+    "directory": "vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/shubhranka/tunneldrive/issues"
+  },
+  "type": "module",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "tunneldrive.newTerminal",
+        "title": "New Terminal",
+        "category": "TunnelDrive",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "tunneldrive.aiSettings",
+        "title": "AI Settings",
+        "category": "TunnelDrive"
+      },
+      {
+        "command": "tunneldrive.undoFix",
+        "title": "Undo Last Fix",
+        "category": "TunnelDrive"
+      },
+      {
+        "command": "tunneldrive.restartBackend",
+        "title": "Restart Backend",
+        "category": "TunnelDrive"
+      },
+      {
+        "command": "tunneldrive.showLog",
+        "title": "Show Log",
+        "category": "TunnelDrive"
+      }
+    ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "tunneldrive.terminal",
+          "title": "TunnelDrive",
+          "icon": "sparkle"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "TunnelDrive",
+      "properties": {
+        "tunneldrive.sidecarPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path to a `tunneldrive-sidecar` binary to use instead of the bundled one."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.ts",
+    "watch": "node build.ts --watch",
+    "build:sidecar": "cargo build --manifest-path ../src-tauri/Cargo.toml -p tunneldrive-sidecar",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "package": "node package.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/vscode": "~1.95.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "~6.0.3"
+  }
+}
