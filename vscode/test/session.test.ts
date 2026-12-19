@@ -55,8 +55,12 @@ const SETTINGS: SettingsView = {
     autoFix: true,
     autosuggest: false,
     manualOnly: false,
+    maskSecrets: true,
+    hidePatterns: [],
+    hideCommands: [],
   },
   keys: { claude: "keychain" },
+  hiddenValues: 0,
 };
 
 const cwd = { path: "/home/me/app", display: "~/app" };
@@ -249,7 +253,7 @@ test("? asks the AI; Tab inserts the command from the answer", async (t) => {
   assert.equal(request.question, "undo my last commit");
   assert.equal(request.shell, "zsh");
 
-  sidecar.emit("ai_ask", { type: "started", provider: "Claude", model: "strong" });
+  sidecar.emit("ai_ask", { type: "started", provider: "Claude", model: "strong", hidden: 0 });
   sidecar.emit("ai_ask", { type: "delta", text: "Run:\n```sh\ngit reset --soft HEAD~1\n```" });
   sidecar.emit("ai_ask", { type: "done" });
   const answer = screen();
@@ -258,6 +262,18 @@ test("? asks the AI; Tab inserts the command from the answer", async (t) => {
 
   session.handleInput("\t");
   assert.ok(screen().endsWith("~/app ❯ git reset --soft HEAD~1\r"));
+});
+
+test("says how many secrets were hidden from the AI", async (t) => {
+  const { sidecar, session, screen } = await start(t);
+  session.handleInput("? why does login fail\r");
+  sidecar.emit("ai_ask", { type: "started", provider: "Claude", model: "strong", hidden: 2 });
+  assert.match(screen(), /Claude · strong · 2 secrets hidden\r\n$/);
+  sidecar.emit("ai_ask", { type: "done" });
+
+  session.handleInput("?? log in\r");
+  sidecar.emit("ai_agent", { type: "started", provider: "Claude", model: "strong", hidden: 1 });
+  assert.match(screen(), /✦ Agent · strong · 1 secret hidden\r\n/);
 });
 
 test("Esc stops an answer", async (t) => {
@@ -299,6 +315,142 @@ test("closes when the shell exits", async (t) => {
   const { sidecar, closed } = await start(t);
   sidecar.shell({ type: "exit", code: 0 });
   assert.equal(closed(), true);
+});
+
+type AgentRequest = { id: string; messages: { role: string; content: string }[]; cwd: string };
+const agentRequest = (sidecar: FakeSidecar, n = -1) =>
+  sidecar.sent("ai_agent").at(n)!.args.request as AgentRequest;
+const step = (thought: string, action: Record<string, unknown>) => ({
+  type: "done",
+  step: { thought, action },
+});
+
+test("?? runs an agent task step by step", async (t) => {
+  const { sidecar, session, screen } = await start(t);
+  screen();
+  session.handleInput("?? make the test pass\r");
+  const first = agentRequest(sidecar);
+  assert.equal(first.cwd, "/home/me/app");
+  // Nothing ran yet and the fake reports no git details, so there's no context to send.
+  assert.equal(first.messages[0].content, "Task: make the test pass");
+
+  sidecar.emit("ai_agent", { type: "started", provider: "Claude", model: "strong", hidden: 0 });
+  sidecar.emit(
+    "ai_agent",
+    step("Run the tests to see what fails.", { type: "run", command: "npm test" }),
+  );
+  const shown = screen();
+  assert.match(shown, /✦ Agent · strong\r\n/);
+  assert.match(shown, /✦ 1 {2}Run the tests to see what fails\.\r\n│ {4}\$ npm test\r\n/);
+  assert.ok(shown.endsWith("╰─ ⏎ run · s skip · a auto-run safe steps: off · esc stop"), shown);
+
+  session.handleInput("\r");
+  assert.equal(sidecar.sent("pty_write").at(-1)!.args.data, "\x1b[200~npm test\x1b[201~\r");
+  sidecar.shell(
+    { type: "commandStart", command: "npm test", cwd },
+    { type: "output", data: "1 failing\r\n" },
+    { type: "commandEnd", exitCode: 1 },
+    { type: "prompt", cwd },
+  );
+  // The agent handles its own failures: no fix card, the result goes back instead.
+  t.mock.timers.tick(600);
+  assert.equal(sidecar.sent("ai_fix").length, 0);
+  const second = agentRequest(sidecar);
+  assert.equal(second.messages.length, 3);
+  assert.deepEqual(JSON.parse(second.messages[1].content), {
+    thought: "Run the tests to see what fails.",
+    action: "run",
+    command: "npm test",
+  });
+  assert.match(
+    second.messages[2].content,
+    /^Ran: npm test\nExit code: 1\nCurrent directory: \/home\/me\/app\n<output>\n1 failing\n<\/output>$/,
+  );
+
+  screen();
+  sidecar.emit("ai_agent", step("", { type: "done", summary: "Fixed the import." }));
+  assert.match(screen(), /✓ Done: Fixed the import\.\r\n\r.*~\/app ❯ \r$/);
+});
+
+test("agent edits are applied with a backup", async (t) => {
+  const { sidecar, session, screen, flush } = await start(t);
+  sidecar.replies.fix_apply = "backup-7";
+  session.handleInput("?? rename it\r");
+  const edits = [{ path: "a.ts", old: "foo", new: "bar" }];
+  sidecar.emit("ai_agent", step("Rename foo.", { type: "edit", edits, note: null }));
+  assert.match(screen(), /│ {4}a\.ts\r\n│ {4}- foo\r\n│ {4}\+ bar\r\n\r╰─ ⏎ apply/);
+  session.handleInput("\r");
+  await flush();
+  assert.deepEqual(sidecar.sent("fix_apply")[0].args, { cwd: "/home/me/app", edits });
+  assert.equal(agentRequest(sidecar).messages.at(-1)!.content, "Applied the edits to a.ts.");
+  assert.match(screen(), /✓ Applied to a\.ts/);
+  assert.equal(await session.undoFix(), "Fix undone.");
+});
+
+test("risky commands wait even with auto-run on; safe ones don't", async (t) => {
+  const { sidecar, session, screen } = await start(t);
+  session.handleInput("?? clean up\r");
+  sidecar.emit("ai_agent", step("Delete the build.", { type: "run", command: "rm -rf dist" }));
+  assert.match(screen(), /risky · ⏎ run/);
+  session.handleInput("a");
+  assert.equal(sidecar.sent("pty_write").length, 0);
+  assert.match(screen(), /auto-run safe steps: on/);
+
+  session.handleInput("s");
+  assert.equal(agentRequest(sidecar).messages.at(-1)!.content, SKIPPED_TEXT);
+  sidecar.emit("ai_agent", step("List what's left.", { type: "run", command: "ls" }));
+  assert.equal(sidecar.sent("pty_write").at(-1)!.args.data, "\x1b[200~ls\x1b[201~\r");
+});
+
+const SKIPPED_TEXT = "The user skipped this step. Choose another way, or finish if there is none.";
+
+test("Esc stops a task while the model thinks", async (t) => {
+  const { sidecar, session, screen } = await start(t);
+  session.handleInput("?? do it\r");
+  const { id } = agentRequest(sidecar);
+  screen();
+  session.handleInput("\x1b");
+  assert.deepEqual(sidecar.sent("ai_cancel").at(-1)!.args, { id });
+  assert.match(screen(), /Task stopped\r\n\r.*~\/app ❯ \r$/);
+  sidecar.emit("ai_agent", step("late", { type: "run", command: "ls" }));
+  assert.equal(screen(), "");
+});
+
+test("Ctrl-C on the agent's command ends the task", async (t) => {
+  const { sidecar, session, screen } = await start(t);
+  session.handleInput("?? serve it\r");
+  sidecar.emit("ai_agent", step("Start the server.", { type: "run", command: "npm start" }));
+  session.handleInput("\r");
+  sidecar.shell(
+    { type: "commandStart", command: "npm start", cwd },
+    { type: "commandEnd", exitCode: 130 },
+    { type: "prompt", cwd },
+  );
+  assert.equal(sidecar.sent("ai_agent").length, 1);
+  assert.match(screen(), /Task stopped\r\n\r.*~\/app ❯ \r$/);
+});
+
+test("a failed model request can be retried", async (t) => {
+  const { sidecar, session, screen } = await start(t);
+  session.handleInput("?? go\r");
+  sidecar.emit("ai_agent", { type: "error", message: "overloaded" });
+  assert.match(screen(), /overloaded\r\n\r╰─ ⏎ retry · esc stop$/);
+  session.handleInput("\r");
+  assert.equal(sidecar.sent("ai_agent").length, 2);
+});
+
+test("a bare ?? fixes the last command", async (t) => {
+  const { sidecar, session } = await start(t);
+  session.handleInput("make\r");
+  sidecar.shell(
+    { type: "commandStart", command: "make", cwd },
+    { type: "commandEnd", exitCode: 2 },
+    { type: "prompt", cwd },
+  );
+  session.handleInput("??\r");
+  const content = agentRequest(sidecar).messages[0].content;
+  assert.match(content, /The question is about this command:\n\n\$ make/);
+  assert.match(content, /Task: Fix what went wrong with this command\.$/);
 });
 
 const real = join(import.meta.dirname, "../../src-tauri/target/debug/tunneldrive-sidecar");

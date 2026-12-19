@@ -31,14 +31,15 @@ export class Settings {
 
   /** Shows the settings and applies the chosen change. */
   async edit(): Promise<void> {
-    const { settings, keys } = await this.refresh();
+    const { settings, keys, hiddenValues } = await this.refresh();
     const provider = settings.provider;
     const key = keys[provider];
     type Item = vscode.QuickPickItem & { run: () => Promise<string | undefined> };
-    const toggle = (field: "autosuggest" | "autoFix" | "manualOnly") => async () => {
-      await this.save({ ...settings, [field]: !settings[field] });
-      return undefined;
-    };
+    const toggle =
+      (field: "autosuggest" | "autoFix" | "manualOnly" | "maskSecrets") => async () => {
+        await this.save({ ...settings, [field]: !settings[field] });
+        return undefined;
+      };
     const items: Item[] = [
       {
         label: "Provider",
@@ -93,6 +94,34 @@ export class Settings {
         detail: "Overrides the two above",
         run: toggle("manualOnly"),
       },
+      {
+        label: "Hide secrets from the AI",
+        description: onOff(settings.maskSecrets),
+        detail: "Keys, tokens and passwords become placeholders; replies get the real values back",
+        run: toggle("maskSecrets"),
+      },
+      ...(settings.maskSecrets
+        ? [
+            {
+              label: "Commands with secrets",
+              description: String(settings.hideCommands.length),
+              detail: "Your own tools, like mytool login -k {secret}",
+              run: () => this.editCommands(settings),
+            },
+            {
+              label: "Patterns to hide",
+              description: String(settings.hidePatterns.length),
+              detail: "Regular expressions for secrets TunnelDrive doesn't recognise",
+              run: () => this.editPatterns(settings),
+            },
+            {
+              label: "Values to hide",
+              description: String(hiddenValues),
+              detail: "Exact secrets, kept in the system keychain",
+              run: () => this.editValues(hiddenValues),
+            },
+          ]
+        : []),
     ];
     const picked = await vscode.window.showQuickPick(items, { title: "TunnelDrive AI Settings" });
     const done = await picked?.run();
@@ -157,6 +186,104 @@ export class Settings {
     await (await this.backend.get()).call("api_key_set", { provider, key: key.trim() });
     await this.refresh();
     return `${label(provider)} API key saved.`;
+  }
+
+  private editPatterns(settings: AiSettings): Promise<string | undefined> {
+    return this.editList(settings, "hidePatterns", {
+      title: "Patterns to hide",
+      noun: "pattern",
+      prompt: "A regular expression. With a group in parentheses, only that part is hidden.",
+      placeHolder: "corp-[0-9]{6}",
+      validate: (v) => {
+        try {
+          new RegExp(v);
+          return undefined;
+        } catch (e) {
+          return e instanceof Error ? e.message : String(e);
+        }
+      },
+      added: (v) => `Hiding text matching “${v}”.`,
+    });
+  }
+
+  private editCommands(settings: AiSettings): Promise<string | undefined> {
+    return this.editList(settings, "hideCommands", {
+      title: "Commands with secrets",
+      noun: "command",
+      prompt:
+        "Write it as you'd type it, with {secret} where the secret goes and * for anything else",
+      placeHolder: "mytool login -k {secret}",
+      validate: (v) =>
+        v.split("{secret}").length === 2
+          ? undefined
+          : "Put {secret} in once, where the secret goes",
+      added: (v) => `The secret in “${v}” will be hidden.`,
+    });
+  }
+
+  /** A list setting: pick an entry to remove it, or add one. The backend checks entries when saved. */
+  private async editList(
+    settings: AiSettings,
+    field: "hidePatterns" | "hideCommands",
+    text: {
+      title: string;
+      noun: string;
+      prompt: string;
+      placeHolder: string;
+      validate: (value: string) => string | undefined;
+      added: (value: string) => string;
+    },
+  ): Promise<string | undefined> {
+    const entries = settings[field];
+    type Item = vscode.QuickPickItem & { entry?: string };
+    const items: Item[] = [
+      { label: `$(add) Add a ${text.noun}…` },
+      ...entries.map((entry) => ({ label: entry, description: "remove", entry })),
+    ];
+    const picked = await vscode.window.showQuickPick(items, {
+      title: text.title,
+      placeHolder: `Pick a ${text.noun} to remove it`,
+    });
+    if (!picked) return undefined;
+    if (picked.entry !== undefined) {
+      await this.save({ ...settings, [field]: entries.filter((e) => e !== picked.entry) });
+      return `Removed “${picked.entry}”.`;
+    }
+    const value = await vscode.window.showInputBox({
+      title: text.title,
+      prompt: text.prompt,
+      placeHolder: text.placeHolder,
+      ignoreFocusOut: true,
+      validateInput: (v) => (v.trim() ? text.validate(v.trim()) : "Can't be empty"),
+    });
+    if (!value?.trim()) return undefined;
+    await this.save({ ...settings, [field]: [...entries, value.trim()] });
+    return text.added(value.trim());
+  }
+
+  private async editValues(count: number): Promise<string | undefined> {
+    const add = { label: "$(add) Add a value…" };
+    const clear = { label: "$(trash) Remove all", description: `${count} stored` };
+    const picked = await vscode.window.showQuickPick(count ? [add, clear] : [add], {
+      title: "Values to hide",
+    });
+    const sidecar = await this.backend.get();
+    if (picked === clear) {
+      await sidecar.call("hidden_values_clear");
+      await this.refresh();
+      return "Removed the values to hide.";
+    }
+    if (picked !== add) return undefined;
+    const value = await vscode.window.showInputBox({
+      title: "Value to hide",
+      prompt: "Stored in the system keychain; replaced wherever it appears before anything is sent",
+      password: true,
+      ignoreFocusOut: true,
+    });
+    if (!value?.trim()) return undefined;
+    await sidecar.call("hidden_value_add", { value });
+    await this.refresh();
+    return "Value added. It won't be sent to the AI.";
   }
 
   private async removeKey(provider: ProviderKind): Promise<string> {

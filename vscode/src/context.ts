@@ -11,6 +11,8 @@ export type Block = {
   output: string;
   exitCode: number | null;
   startedAt: number;
+  /** Run by an agent task, which handles its own failures. */
+  fromAgent?: boolean;
 };
 
 const RECENT_BLOCKS = 3;

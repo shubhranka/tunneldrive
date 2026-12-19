@@ -3,12 +3,35 @@
 // for the AI); while a command runs, keys go straight to the shell.
 
 import { randomUUID } from "node:crypto";
-import { bracketedPaste, clearScreen, clearToEnd, dim, plainOutput, up } from "./ansi.ts";
+import {
+  MAX_STEPS,
+  SKIPPED,
+  commandResult,
+  editResult,
+  isRisky,
+  stepMessage,
+  taskMessage,
+} from "./agent.ts";
+import {
+  accent,
+  bracketedPaste,
+  clearScreen,
+  clearToEnd,
+  dim,
+  fit,
+  plainOutput,
+  up,
+} from "./ansi.ts";
 import { buildContext, historySuggestion, suggestContext, type Block } from "./context.ts";
 import { LineEditor, tokenize } from "./editor.ts";
 import {
   aiUsable,
+  hiddenNote,
+  type AgentAction,
+  type AgentEvent,
+  type AgentStepResult,
   type AiEvent,
+  type ChatMessage,
   type ContextChips,
   type Cwd,
   type FixEvent,
@@ -20,6 +43,8 @@ import {
 } from "./protocol.ts";
 import {
   AnswerWriter,
+  agentStep,
+  approvalKeys,
   errorLine,
   fixAction,
   fixCard,
@@ -54,7 +79,21 @@ const MENTIONS_CHARS = 20_000;
 const FIX_DELAY_MS = 600;
 const SUGGEST_DELAY_MS = 300;
 
-type Phase = "starting" | "idle" | "running" | "asking" | "exited";
+type Phase = "starting" | "idle" | "running" | "asking" | "agent" | "exited";
+
+type AgentRun = {
+  /** The task and every step and result so far; the model gets all of it each step. */
+  messages: ChatMessage[];
+  steps: number;
+  autoRun: boolean;
+  headerShown: boolean;
+  /** The model request in flight. */
+  request?: { id: string; close: () => void };
+  /** A step waiting for Enter, or a failed request to retry. */
+  pending?: { action: AgentAction | "retry"; risky: boolean };
+  /** "thinking…" or the approval keys are on screen (one row, no newline). */
+  status: boolean;
+};
 
 type FixState =
   { block: Block; status: "loading" } | { block: Block; status: "ready"; fix: SuggestedFix };
@@ -85,6 +124,7 @@ export class TerminalSession {
   /** A command from the last AI answer; Tab on an empty line inserts it. */
   private answerCommand: string | undefined;
   private ask: { id: string; writer: AnswerWriter; close: () => void } | undefined;
+  private agent: AgentRun | undefined;
   private suggest: { id: string; close?: () => void } | undefined;
   private suggestTimer: ReturnType<typeof setTimeout> | undefined;
   private backup: string | undefined;
@@ -101,7 +141,7 @@ export class TerminalSession {
   async open(cols: number, rows: number): Promise<void> {
     this.cols = cols;
     this.rows = rows;
-    this.host.write(note("TunnelDrive · ? asks the AI · ⇥ takes a suggestion"));
+    this.host.write(note("TunnelDrive · ? asks the AI · ?? does a task · ⇥ takes a suggestion"));
     try {
       const sidecar = await this.host.sidecar();
       this.sidecar = sidecar;
@@ -138,7 +178,8 @@ export class TerminalSession {
       if (this.phase === "running") toShell += key;
       else if (this.phase === "asking") {
         if (key === "\x03" || key === "\x1b") this.stopAsk();
-      } else if (this.phase === "idle") this.onKey(key);
+      } else if (this.phase === "agent") this.onAgentKey(key);
+      else if (this.phase === "idle") this.onKey(key);
     }
     if (toShell) this.call("pty_write", { sessionId: this.id, data: toShell });
   }
@@ -219,11 +260,12 @@ export class TerminalSession {
       this.host.write(statusLine(finished.exitCode, Date.now() - finished.startedAt));
       this.lastFailed = finished.exitCode !== null && finished.exitCode !== 0;
       this.blocks = [...this.blocks, finished].slice(-KEPT_BLOCKS);
-      if (this.lastFailed) this.scheduleFix(finished);
+      if (this.lastFailed && !finished.fromAgent) this.scheduleFix(finished);
     }
-    this.phase = "idle";
     this.host.write(bracketedPaste(true));
     this.refreshChips();
+    if (finished?.fromAgent && this.agent) return this.agentCommandDone(finished);
+    this.phase = "idle";
     this.draw();
   }
 
@@ -334,6 +376,7 @@ export class TerminalSession {
     this.editor.reset();
     const trimmed = text.trim();
     if (!trimmed) return this.draw();
+    if (trimmed.startsWith("??")) return this.startAgent(trimmed.slice(2).trim());
     if (trimmed.startsWith("?")) return this.startAsk(trimmed.slice(1).trim());
     this.run(text);
   }
@@ -350,7 +393,7 @@ export class TerminalSession {
     };
   }
 
-  private run(command: string): void {
+  private run(command: string, fromAgent = false): void {
     this.card = undefined;
     this.dismissFix();
     this.answerCommand = undefined;
@@ -358,6 +401,7 @@ export class TerminalSession {
     if (history[history.length - 1] !== command) history.push(command);
     this.call("history_add", { command });
     this.current = this.startBlock(command);
+    if (fromAgent) this.current.fromAgent = true;
     this.phase = "running";
     this.host.write(bracketedPaste(false));
     // Bracketed paste makes zsh and fish insert the text literally, so tabs and
@@ -444,6 +488,7 @@ export class TerminalSession {
 
   private requestFix(block: Block): void {
     if (this.fix?.block !== block) return;
+    let hidden = 0;
     const close = this.stream<FixEvent>(
       "ai_fix",
       {
@@ -456,12 +501,15 @@ export class TerminalSession {
         },
       },
       (event) => {
-        if (event.type === "started") return;
+        if (event.type === "started") {
+          hidden = event.hidden;
+          return;
+        }
         close();
         if (this.fix?.block !== block) return; // dismissed, or another command ran
         if (event.type === "done") {
           this.fix = { block, status: "ready", fix: event.fix };
-          this.insertAbove(fixCard(event.fix, this.cols), true);
+          this.insertAbove(fixCard(event.fix, this.cols, hidden), true);
         } else {
           this.fix = undefined;
           this.insertAbove(note(`Couldn't suggest a fix: ${event.message}`));
@@ -552,7 +600,9 @@ export class TerminalSession {
       (event) => {
         if (this.ask?.id !== id) return;
         if (event.type === "started") {
-          this.host.write(dim(`${event.provider} · ${event.model}`) + "\r\n");
+          this.host.write(
+            dim(`${event.provider} · ${event.model}${hiddenNote(event.hidden)}`) + "\r\n",
+          );
         } else if (event.type === "delta") {
           this.host.write(writer.write(event.text));
         } else if (event.type === "done") {
@@ -583,6 +633,209 @@ export class TerminalSession {
     this.draw();
   }
 
+  // --- Agent tasks ------------------------------------------------------------
+
+  /** `?? task`: the strong model works one step at a time, each step approved with Enter. */
+  private startAgent(task: string): void {
+    if (!aiUsable(this.host.settings())) {
+      this.host.write(note("No API key yet. Run “TunnelDrive: AI Settings” to add one."));
+      return this.draw();
+    }
+    let attached: Block | undefined;
+    if (!task) {
+      attached = this.blocks.at(-1);
+      if (!attached) return this.draw();
+      task = "Fix what went wrong with this command.";
+    }
+    this.dismissFix();
+    this.answerCommand = undefined;
+    const context = buildContext(this.chips, this.blocks, attached);
+    this.agent = {
+      messages: [taskMessage(context, task)],
+      steps: 0,
+      autoRun: false,
+      headerShown: false,
+      status: false,
+    };
+    this.phase = "agent";
+    this.nextStep();
+  }
+
+  private onAgentKey(key: string): void {
+    const agent = this.agent;
+    if (!agent) return;
+    if (key === "\x1b" || key === "\x03") return this.stopAgent();
+    const pending = agent.pending;
+    if (!pending) return;
+    if (key === "\r") return this.approveStep();
+    if (pending.action === "retry") return;
+    if (key.toLowerCase() === "s") return this.skipStep();
+    if (key.toLowerCase() === "a") {
+      agent.autoRun = !agent.autoRun;
+      if (agent.autoRun && !pending.risky) this.approveStep();
+      else this.showApproval();
+    }
+  }
+
+  /** Writes the one-row status under the task, replacing the previous one. */
+  private agentStatus(text: string): void {
+    this.host.write("\r" + clearToEnd + fit(text, this.cols - 1));
+    this.agent!.status = true;
+  }
+
+  private clearAgentStatus(): void {
+    if (!this.agent?.status) return;
+    this.host.write("\r" + clearToEnd);
+    this.agent.status = false;
+  }
+
+  private showApproval(): void {
+    const { pending, autoRun } = this.agent!;
+    this.agentStatus(accent("╰─ ") + approvalKeys(pending!.action, autoRun, pending!.risky));
+  }
+
+  private nextStep(): void {
+    const agent = this.agent;
+    if (!agent) return;
+    if (agent.steps >= MAX_STEPS) {
+      this.clearAgentStatus();
+      this.host.write(note(`Stopped after ${MAX_STEPS} steps. Start a new task to keep going.`));
+      return this.endAgent();
+    }
+    agent.steps++;
+    this.askAgent();
+  }
+
+  private askAgent(): void {
+    const agent = this.agent!;
+    this.agentStatus(dim("  thinking…"));
+    const id = `agent-${randomUUID()}`;
+    const close = this.stream<AgentEvent>(
+      "ai_agent",
+      {
+        request: {
+          id,
+          messages: [...agent.messages],
+          cwd: this.cwd?.path,
+          shell: this.shellArg(),
+        },
+      },
+      (event) => {
+        if (this.agent !== agent || agent.request?.id !== id) return; // stopped meanwhile
+        if (event.type === "started") {
+          if (!agent.headerShown) {
+            agent.headerShown = true;
+            this.clearAgentStatus();
+            this.host.write(dim(`✦ Agent · ${event.model}${hiddenNote(event.hidden)}`) + "\r\n");
+            this.agentStatus(dim("  thinking…"));
+          }
+          return;
+        }
+        close();
+        agent.request = undefined;
+        if (event.type === "done") return this.onAgentStep(event.step);
+        this.clearAgentStatus();
+        this.host.write(errorLine(event.message));
+        agent.pending = { action: "retry", risky: false };
+        this.showApproval();
+      },
+    );
+    agent.request = { id, close };
+  }
+
+  private onAgentStep(step: AgentStepResult): void {
+    const agent = this.agent!;
+    agent.messages.push(stepMessage(step));
+    this.clearAgentStatus();
+    this.host.write(agentStep(agent.steps, step, this.cols));
+    const { action } = step;
+    if (action.type === "done") return this.endAgent();
+    if (action.type === "edit" && action.edits.length === 0) {
+      // The edits don't match the files; let the model look again.
+      agent.messages.push(editResult([], action.note ?? "they don't match the files"));
+      return this.nextStep();
+    }
+    const risky = action.type === "run" && isRisky(action.command);
+    agent.pending = { action, risky };
+    if (agent.autoRun && !risky) return this.approveStep();
+    this.showApproval();
+  }
+
+  private approveStep(): void {
+    const agent = this.agent!;
+    const pending = agent.pending!;
+    agent.pending = undefined;
+    this.clearAgentStatus();
+    if (pending.action === "retry") return this.askAgent();
+    if (pending.action.type === "run") this.run(pending.action.command, true);
+    else if (pending.action.type === "edit") void this.applyAgentEdits(pending.action.edits);
+  }
+
+  private async applyAgentEdits(
+    edits: { path: string; old: string; new: string }[],
+  ): Promise<void> {
+    const agent = this.agent!;
+    const paths = [...new Set(edits.map((e) => e.path))];
+    this.agentStatus(dim("  applying…"));
+    try {
+      const backup = await this.sidecar!.call<string>("fix_apply", {
+        cwd: this.cwd?.path ?? "",
+        edits,
+      });
+      if (this.agent !== agent) return;
+      this.backup = backup;
+      this.clearAgentStatus();
+      this.host.write(note(`✓ Applied to ${paths.join(", ")}`));
+      agent.messages.push(editResult(paths));
+    } catch (error) {
+      if (this.agent !== agent) return;
+      this.clearAgentStatus();
+      this.host.write(errorLine(`Couldn't apply the edits: ${message(error)}`));
+      agent.messages.push(editResult(paths, message(error)));
+    }
+    this.nextStep();
+  }
+
+  private skipStep(): void {
+    const agent = this.agent!;
+    agent.pending = undefined;
+    this.clearAgentStatus();
+    this.host.write(note("  skipped"));
+    agent.messages.push(SKIPPED);
+    this.nextStep();
+  }
+
+  /** A command the agent ran finished; its result goes back to the model. */
+  private agentCommandDone(block: Block): void {
+    const agent = this.agent!;
+    this.phase = "agent";
+    // Ctrl-C on the agent's command ends the task too.
+    if (block.exitCode === 130) {
+      this.host.write(note("Task stopped"));
+      return this.endAgent();
+    }
+    agent.messages.push(commandResult(block, this.cwd?.path));
+    this.nextStep();
+  }
+
+  private stopAgent(): void {
+    const agent = this.agent;
+    if (!agent) return;
+    if (agent.request) {
+      this.call("ai_cancel", { id: agent.request.id });
+      agent.request.close();
+    }
+    this.clearAgentStatus();
+    this.host.write(note("Task stopped"));
+    this.endAgent();
+  }
+
+  private endAgent(): void {
+    this.agent = undefined;
+    this.phase = "idle";
+    this.draw();
+  }
+
   // --- Plumbing ---------------------------------------------------------------
 
   private shellArg(): ShellKind | undefined {
@@ -605,6 +858,11 @@ export class TerminalSession {
   }
 
   private end(): void {
+    if (this.agent?.request) {
+      this.call("ai_cancel", { id: this.agent.request.id });
+      this.agent.request.close();
+    }
+    this.agent = undefined;
     this.phase = "exited";
     this.cancelSuggest();
     this.dismissFix();

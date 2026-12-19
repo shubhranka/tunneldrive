@@ -48,3 +48,22 @@ export function plainOutput(raw: string): string {
 export function crlf(text: string): string {
   return text.replace(/\r?\n/g, "\r\n");
 }
+
+/** Cuts styled text to `max` visible characters, keeping its escape sequences. */
+export function fit(text: string, max: number): string {
+  let out = "";
+  let shown = 0;
+  let last = 0;
+  for (const match of text.matchAll(ESCAPES)) {
+    const plain = [...text.slice(last, match.index)];
+    const room = max - shown;
+    out += plain.slice(0, Math.max(0, room)).join("");
+    shown += plain.length;
+    if (shown > max) return out + `${ESC}0m`;
+    out += match[0];
+    last = match.index + match[0].length;
+  }
+  const plain = [...text.slice(last)];
+  out += plain.slice(0, Math.max(0, max - shown)).join("");
+  return shown + plain.length > max ? out + `${ESC}0m` : out;
+}

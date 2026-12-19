@@ -85,3 +85,12 @@ test("counts the rows text takes, with wrapping", () => {
   );
   assert.equal(rowsOf("\r\n", 80), 1);
 });
+
+test("fix card says when secrets were hidden", () => {
+  const fix = { explanation: "x", edits: [], command: null, note: null };
+  assert.equal(
+    strip(fixCard(fix, 80, 3)).split("\r\n")[0],
+    "╭─ ✦ Suggested fix · 3 secrets hidden",
+  );
+  assert.equal(strip(fixCard(fix, 80)).split("\r\n")[0], "╭─ ✦ Suggested fix");
+});

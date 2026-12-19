@@ -2,7 +2,14 @@
 // after commands, fix cards and AI answers.
 
 import { accent, blue, crlf, dim, green, red, width } from "./ansi.ts";
-import type { ContextChips, SuggestedFix } from "./protocol.ts";
+import {
+  hiddenNote,
+  type AgentAction,
+  type AgentStepResult,
+  type ContextChips,
+  type FileEdit,
+  type SuggestedFix,
+} from "./protocol.ts";
 
 /** `~/app git:(main*) ❯ `; the arrow turns red after a failure. */
 export function prompt(cwd: string, context: ContextChips | undefined, failed: boolean): string {
@@ -59,17 +66,24 @@ export function fixAction(fix: SuggestedFix): string | null {
   return fix.command ? "run it" : null;
 }
 
-/** The card shown under a failed command. */
-export function fixCard(fix: SuggestedFix, cols: number): string {
-  const inner = Math.max(20, Math.min(cols, 100) - 2);
-  const bar = accent("│") + " ";
-  const lines = [accent("╭─ ✦ ") + "Suggested fix"];
-  for (const line of wrap(fix.explanation.trim(), inner)) lines.push(bar + line);
-  for (const edit of fix.edits) {
+/** Each edit's path, then its removed and added lines. */
+function diffLines(edits: FileEdit[], bar: string): string[] {
+  const lines: string[] = [];
+  for (const edit of edits) {
     lines.push(bar + dim(edit.path));
     for (const l of edit.old ? edit.old.split("\n") : []) lines.push(bar + red(`- ${l}`));
     for (const l of edit.new.split("\n")) lines.push(bar + green(`+ ${l}`));
   }
+  return lines;
+}
+
+/** The card shown under a failed command. */
+export function fixCard(fix: SuggestedFix, cols: number, hidden = 0): string {
+  const inner = Math.max(20, Math.min(cols, 100) - 2);
+  const bar = accent("│") + " ";
+  const lines = [accent("╭─ ✦ ") + "Suggested fix" + dim(hiddenNote(hidden))];
+  for (const line of wrap(fix.explanation.trim(), inner)) lines.push(bar + line);
+  lines.push(...diffLines(fix.edits, bar));
   if (fix.command) lines.push(bar + dim("$ ") + fix.command);
   if (fix.note) for (const line of wrap(fix.note, inner)) lines.push(bar + dim(line));
   const action = fixAction(fix);
@@ -77,6 +91,41 @@ export function fixCard(fix: SuggestedFix, cols: number): string {
   lines.push(accent("╰─ ") + dim(keys.join(" · ")));
   return lines.join("\r\n") + "\r\n";
 }
+
+/** Step `n` of an agent task: its reasoning, then the command or the edits it proposes. */
+export function agentStep(n: number, step: AgentStepResult, cols: number): string {
+  const inner = Math.max(20, Math.min(cols, 100) - 5);
+  const bar = accent("│") + "    ";
+  const { action } = step;
+  if (action.type === "done") {
+    const [first, ...rest] = wrap(action.summary.trim() || "Finished.", inner);
+    return [green("✓ ") + "Done: " + first, ...rest.map((l) => "  " + l)].join("\r\n") + "\r\n";
+  }
+  const [first, ...rest] = wrap(step.thought.trim(), inner);
+  const lines = [accent("✦ ") + dim(String(n).padEnd(3)) + first, ...rest.map((l) => bar + l)];
+  if (action.type === "run") {
+    action.command.split("\n").forEach((l, i) => lines.push(bar + dim(i ? "  " : "$ ") + l));
+  } else {
+    lines.push(...diffLines(action.edits, bar));
+    if (action.note) for (const l of wrap(action.note, inner)) lines.push(bar + dim(l));
+  }
+  return lines.join("\r\n") + "\r\n";
+}
+
+/** The keys for a step waiting for approval, shown in place of the prompt. */
+export function approvalKeys(
+  action: AgentAction | "retry",
+  autoRun: boolean,
+  risky: boolean,
+): string {
+  const verb = action === "retry" ? "retry" : action.type === "edit" ? "apply" : "run";
+  const keys = [`⏎ ${verb}`];
+  if (action !== "retry") keys.push("s skip", `a auto-run safe steps: ${onOff(autoRun)}`);
+  keys.push("esc stop");
+  return (risky ? red("risky · ") : "") + dim(keys.join(" · "));
+}
+
+const onOff = (on: boolean) => (on ? "on" : "off");
 
 const FENCE = /^\s*(```|~~~)\s*([\w-]*)\s*$/;
 const SHELL_LANGS = new Set(["", "sh", "bash", "zsh", "fish", "shell", "console", "shellsession"]);
