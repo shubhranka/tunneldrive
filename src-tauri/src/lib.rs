@@ -162,6 +162,16 @@ async fn api_key_set(provider: ProviderKind, key: Option<String>) -> Res<()> {
     ai::api_key_set(provider, key).await
 }
 
+#[tauri::command]
+async fn hidden_value_add(core: State<'_, Core>, value: String) -> Res<()> {
+    ai::hidden_value_add(&core, value).await
+}
+
+#[tauri::command]
+async fn hidden_values_clear(core: State<'_, Core>) -> Res<()> {
+    ai::hidden_values_clear(&core).await
+}
+
 fn open(app: &AppHandle) -> Result<Core, Box<dyn std::error::Error>> {
     let rt = tauri::async_runtime::handle().inner().clone();
     Core::open(
@@ -205,6 +215,8 @@ pub fn run() {
             ai_settings_get,
             ai_settings_set,
             api_key_set,
+            hidden_value_add,
+            hidden_values_clear,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

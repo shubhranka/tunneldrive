@@ -64,6 +64,8 @@ export type AiBlock = {
   status: AiStatus;
   error?: string;
   model?: string;
+  /** How many secrets were hidden from the model in this request. */
+  hidden?: number;
   /** The command the question was about, when one was attached (⌘I). */
   contextLabel?: string;
 };
@@ -153,6 +155,12 @@ export type AiSettings = {
   autosuggest: boolean;
   /** Send nothing to the AI unless the user asks; overrides autoFix and autosuggest. */
   manualOnly: boolean;
+  /** Replace secrets with placeholders before sending; the reply gets the real values back. */
+  maskSecrets: boolean;
+  /** The user's own patterns to hide (regular expressions). */
+  hidePatterns: string[];
+  /** The user's commands that take a secret, like `mytool -k {secret}`. */
+  hideCommands: string[];
 } & Record<ProviderKind, ProviderSettings>;
 
 /** Where a provider's API key comes from; null when there is none. */

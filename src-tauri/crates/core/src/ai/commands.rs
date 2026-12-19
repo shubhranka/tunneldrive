@@ -5,6 +5,7 @@ use super::{
 };
 use crate::agent::{self, Step};
 use crate::fix::{self, Edit, Fix};
+use crate::redact::{self, Masking, Redactor};
 use crate::secrets::{self, KeySource};
 use crate::store::{Ask, AskSummary, Store, now_ms};
 use crate::{Core, Sink, context, suggest};
@@ -24,6 +25,64 @@ pub struct AiManager {
     client: Client,
     /// Answers being streamed, by request id, so they can be cancelled.
     tasks: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
+    masks: MaskSource,
+}
+
+/// What requests need to hide secrets: the placeholder table, and the user's
+/// exact values from the keychain, read once.
+#[derive(Clone, Default)]
+struct MaskSource {
+    redactor: Arc<Redactor>,
+    values: Arc<Mutex<Option<Vec<String>>>>,
+}
+
+impl MaskSource {
+    /// The user's hidden values; reads the keychain the first time.
+    fn values(&self) -> Vec<String> {
+        let mut cached = self.values.lock().unwrap();
+        cached.get_or_insert_with(secrets::hidden_values).clone()
+    }
+
+    /// Masking for one request, following the settings.
+    async fn masking(&self, settings: &AiSettings) -> Masking {
+        if !settings.mask_secrets {
+            return Masking::off(self.redactor.clone());
+        }
+        // Checked when saved; an invalid one is skipped rather than failing every request.
+        let patterns = settings
+            .hide_patterns
+            .iter()
+            .filter_map(|p| redact::compile(std::slice::from_ref(p)).ok())
+            .flatten();
+        let commands = settings
+            .hide_commands
+            .iter()
+            .filter_map(|t| redact::compile_command(t.trim()).ok());
+        let patterns = patterns.chain(commands).collect();
+        let source = self.clone();
+        let values = spawn_blocking(move || source.values())
+            .await
+            .unwrap_or_default();
+        Masking::new(self.redactor.clone(), true, values, patterns)
+    }
+}
+
+fn mask_messages(masking: &mut Masking, messages: &[Message]) -> Vec<Message> {
+    messages
+        .iter()
+        .map(|m| Message {
+            role: m.role,
+            content: masking.mask(&m.content),
+        })
+        .collect()
+}
+
+/// Tells the model about placeholders when the request has any.
+fn system_for(system: String, masking: &Masking) -> String {
+    if masking.hidden() == 0 {
+        return system;
+    }
+    format!("{system}\n\n{}", prompt::PLACEHOLDERS)
 }
 
 impl AiManager {
@@ -37,6 +96,7 @@ impl AiManager {
         Self {
             client,
             tasks: Arc::default(),
+            masks: MaskSource::default(),
         }
     }
 }
@@ -84,9 +144,11 @@ pub struct AskRequest {
     rename_all_fields = "camelCase"
 )]
 pub enum AiEvent {
+    /// `hidden`: how many secrets were replaced before sending.
     Started {
         provider: String,
         model: String,
+        hidden: usize,
     },
     Delta {
         text: String,
@@ -117,14 +179,21 @@ pub fn ai_ask(core: &Core, request: AskRequest, on_event: impl Sink<AiEvent>) {
     let client = core.ai.client.clone();
     let id = request.id.clone();
     let store = core.store.clone();
+    let masks = core.ai.masks.clone();
 
     track(core, id, async move {
+        let mut masking = masks.masking(&settings).await;
+        let message = prompt::user_message(&request.context, &request.question);
+        let messages = mask_messages(&mut masking, &[message]);
         on_event.send(AiEvent::Started {
             provider: provider.name().into(),
             model: model.clone(),
+            hidden: masking.hidden(),
         });
-        let system = prompt::system(request.shell.as_deref().unwrap_or("zsh"));
-        let messages = [prompt::user_message(&request.context, &request.question)];
+        let system = system_for(
+            prompt::system(request.shell.as_deref().unwrap_or("zsh")),
+            &masking,
+        );
         let req = ChatRequest {
             model: &model,
             system: &system,
@@ -132,11 +201,21 @@ pub fn ai_ask(core: &Core, request: AskRequest, on_event: impl Sink<AiEvent>) {
             json: false,
         };
         let mut answer = String::new();
+        // The user sees the real values; only the model saw placeholders.
+        let mut unmask = masking.stream();
+        let mut deliver = |text: String| {
+            if !text.is_empty() {
+                answer.push_str(&text);
+                on_event.send(AiEvent::Delta { text });
+            }
+        };
         let result = stream_chat(provider.as_ref(), &client, &req, |text| {
-            answer.push_str(text);
-            on_event.send(AiEvent::Delta { text: text.into() });
+            deliver(unmask.feed(text));
         })
         .await;
+        if result.is_ok() {
+            deliver(unmask.finish());
+        }
 
         let event = match result {
             Ok(()) => {
@@ -187,9 +266,17 @@ pub struct FixRequest {
     rename_all_fields = "camelCase"
 )]
 pub enum FixEvent {
-    Started { provider: String, model: String },
-    Done { fix: Fix },
-    Error { message: String },
+    Started {
+        provider: String,
+        model: String,
+        hidden: usize,
+    },
+    Done {
+        fix: Fix,
+    },
+    Error {
+        message: String,
+    },
 }
 
 async fn suggest_fix(
@@ -197,6 +284,8 @@ async fn suggest_fix(
     client: &Client,
     model: &str,
     request: FixRequest,
+    mut masking: Masking,
+    started: impl FnOnce(usize),
 ) -> Result<Fix, String> {
     let cwd = PathBuf::from(&request.cwd);
     let (files_cwd, mentions) = (cwd.clone(), request.mentions);
@@ -204,8 +293,17 @@ async fn suggest_fix(
         .await
         .map_err(|e| e.to_string())?;
 
-    let system = prompt::fix_system(request.shell.as_deref().unwrap_or("zsh"));
-    let messages = [prompt::fix_message(&request.context, &files)];
+    // The files are masked too, so a .env named in an error stays private;
+    // edits come back with the real text and still match the files.
+    let messages = mask_messages(
+        &mut masking,
+        &[prompt::fix_message(&request.context, &files)],
+    );
+    started(masking.hidden());
+    let system = system_for(
+        prompt::fix_system(request.shell.as_deref().unwrap_or("zsh")),
+        &masking,
+    );
     let req = ChatRequest {
         model,
         system: &system,
@@ -216,7 +314,7 @@ async fn suggest_fix(
     stream_chat(provider, client, &req, |text| answer.push_str(text))
         .await
         .map_err(|e| e.message().to_string())?;
-    let fix = fix::parse(&answer)?;
+    let fix = fix::parse(&masking.unmask_json(&answer))?;
     spawn_blocking(move || fix::validate(fix, &cwd))
         .await
         .map_err(|e| e.to_string())
@@ -235,12 +333,25 @@ pub fn ai_fix(core: &Core, request: FixRequest, on_event: impl Sink<FixEvent>) {
     };
     let model = settings.get(settings.provider).strong_model.clone();
     let client = core.ai.client.clone();
+    let masks = core.ai.masks.clone();
     track(core, request.id.clone(), async move {
-        on_event.send(FixEvent::Started {
-            provider: provider.name().into(),
-            model: model.clone(),
-        });
-        let event = match suggest_fix(provider.as_ref(), &client, &model, request).await {
+        let masking = masks.masking(&settings).await;
+        let started = |hidden| {
+            on_event.send(FixEvent::Started {
+                provider: provider.name().into(),
+                model: model.clone(),
+                hidden,
+            });
+        };
+        let fixed = suggest_fix(
+            provider.as_ref(),
+            &client,
+            &model,
+            request,
+            masking,
+            started,
+        );
+        let event = match fixed.await {
             Ok(fix) => FixEvent::Done { fix },
             Err(message) => FixEvent::Error { message },
         };
@@ -266,9 +377,17 @@ pub struct AgentRequest {
     rename_all_fields = "camelCase"
 )]
 pub enum AgentEvent {
-    Started { provider: String, model: String },
-    Done { step: Step },
-    Error { message: String },
+    Started {
+        provider: String,
+        model: String,
+        hidden: usize,
+    },
+    Done {
+        step: Step,
+    },
+    Error {
+        message: String,
+    },
 }
 
 async fn agent_step(
@@ -276,19 +395,27 @@ async fn agent_step(
     client: &Client,
     model: &str,
     request: AgentRequest,
+    mut masking: Masking,
+    started: impl FnOnce(usize),
 ) -> Result<Step, String> {
-    let system = prompt::agent_system(request.shell.as_deref().unwrap_or("zsh"));
+    // The app keeps the conversation with real values; each step masks all of it.
+    let messages = mask_messages(&mut masking, &request.messages);
+    started(masking.hidden());
+    let system = system_for(
+        prompt::agent_system(request.shell.as_deref().unwrap_or("zsh")),
+        &masking,
+    );
     let req = ChatRequest {
         model,
         system: &system,
-        messages: &request.messages,
+        messages: &messages,
         json: true,
     };
     let mut answer = String::new();
     stream_chat(provider, client, &req, |text| answer.push_str(text))
         .await
         .map_err(|e| e.message().to_string())?;
-    let step = agent::parse(&answer)?;
+    let step = agent::parse(&masking.unmask_json(&answer))?;
     let Some(cwd) = request.cwd else {
         return Ok(step);
     };
@@ -311,12 +438,25 @@ pub fn ai_agent(core: &Core, request: AgentRequest, on_event: impl Sink<AgentEve
     };
     let model = settings.get(settings.provider).strong_model.clone();
     let client = core.ai.client.clone();
+    let masks = core.ai.masks.clone();
     track(core, request.id.clone(), async move {
-        on_event.send(AgentEvent::Started {
-            provider: provider.name().into(),
-            model: model.clone(),
-        });
-        let event = match agent_step(provider.as_ref(), &client, &model, request).await {
+        let masking = masks.masking(&settings).await;
+        let started = |hidden| {
+            on_event.send(AgentEvent::Started {
+                provider: provider.name().into(),
+                model: model.clone(),
+                hidden,
+            });
+        };
+        let step = agent_step(
+            provider.as_ref(),
+            &client,
+            &model,
+            request,
+            masking,
+            started,
+        );
+        let event = match step.await {
             Ok(step) => AgentEvent::Done { step },
             Err(message) => AgentEvent::Error { message },
         };
@@ -375,7 +515,9 @@ pub fn ai_suggest(core: &Core, request: SuggestRequest, on_event: impl Sink<Sugg
         .session_id
         .as_deref()
         .and_then(|id| core.pty.shell_path(id));
+    let masks = core.ai.masks.clone();
     track(core, request.id.clone(), async move {
+        let mut masking = masks.masking(&settings).await;
         let diff = match (suggest::commit_scope(&request.input), request.cwd) {
             (Some(all), Some(cwd)) => spawn_blocking(move || {
                 context::git_diff(&cwd, path_env.as_deref(), all, SUGGEST_DIFF_BYTES)
@@ -385,12 +527,12 @@ pub fn ai_suggest(core: &Core, request: SuggestRequest, on_event: impl Sink<Sugg
             .flatten(),
             _ => None,
         };
-        let system = prompt::suggest_system(request.shell.as_deref().unwrap_or("zsh"));
-        let messages = [prompt::suggest_message(
-            &request.context,
-            diff.as_deref(),
-            &request.input,
-        )];
+        let message = prompt::suggest_message(&request.context, diff.as_deref(), &request.input);
+        let messages = mask_messages(&mut masking, &[message]);
+        let system = system_for(
+            prompt::suggest_system(request.shell.as_deref().unwrap_or("zsh")),
+            &masking,
+        );
         let req = ChatRequest {
             model: &model,
             system: &system,
@@ -401,7 +543,7 @@ pub fn ai_suggest(core: &Core, request: SuggestRequest, on_event: impl Sink<Sugg
         let event =
             match stream_chat(provider.as_ref(), &client, &req, |t| answer.push_str(t)).await {
                 Ok(()) => SuggestEvent::Done {
-                    suggestion: suggest::completion(&request.input, &answer),
+                    suggestion: suggest::completion(&request.input, &masking.unmask(&answer)),
                 },
                 Err(e) => SuggestEvent::Error {
                     message: e.message().to_string(),
@@ -440,10 +582,13 @@ pub struct SettingsView {
     settings: AiSettings,
     /// Where each provider's API key comes from; absent when there is none.
     keys: HashMap<ProviderKind, Option<KeySource>>,
+    /// How many exact values the user asked to hide; the values stay in the keychain.
+    hidden_values: usize,
 }
 
 pub async fn ai_settings_get(core: &Core) -> Result<SettingsView, String> {
     let store = core.store.clone();
+    let masks = core.ai.masks.clone();
     // Keychain reads can block on a system prompt.
     spawn_blocking(move || {
         let settings = load_settings(&store);
@@ -451,13 +596,20 @@ pub async fn ai_settings_get(core: &Core) -> Result<SettingsView, String> {
             .into_iter()
             .map(|k| (k, secrets::source(k)))
             .collect();
-        SettingsView { settings, keys }
+        let hidden_values = masks.values().len();
+        SettingsView {
+            settings,
+            keys,
+            hidden_values,
+        }
     })
     .await
     .map_err(|e| e.to_string())
 }
 
 pub fn ai_settings_set(core: &Core, settings: AiSettings) -> Result<(), String> {
+    redact::compile(&settings.hide_patterns)?;
+    redact::compile_commands(&settings.hide_commands)?;
     let json = serde_json::to_string(&settings).map_err(|e| e.to_string())?;
     core.store
         .set_setting(SETTINGS_KEY, &json)
@@ -471,4 +623,84 @@ pub async fn api_key_set(provider: ProviderKind, key: Option<String>) -> Result<
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Shortest value the user can ask to hide; shorter ones would hide ordinary text.
+const MIN_HIDDEN_VALUE: usize = 4;
+
+/// Adds an exact value to hide from the AI, kept in the keychain.
+pub async fn hidden_value_add(core: &Core, value: String) -> Result<(), String> {
+    let value = value.trim().to_string();
+    if value.chars().count() < MIN_HIDDEN_VALUE {
+        return Err(format!(
+            "Values to hide need at least {MIN_HIDDEN_VALUE} characters"
+        ));
+    }
+    let masks = core.ai.masks.clone();
+    spawn_blocking(move || {
+        let mut values = masks.values();
+        if !values.contains(&value) {
+            values.push(value);
+        }
+        secrets::set_hidden_values(&values)?;
+        *masks.values.lock().unwrap() = Some(values);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+pub async fn hidden_values_clear(core: &Core) -> Result<(), String> {
+    let masks = core.ai.masks.clone();
+    spawn_blocking(move || {
+        secrets::set_hidden_values(&[])?;
+        *masks.values.lock().unwrap() = Some(Vec::new());
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fix for a file holding a secret: the model only sees the placeholder,
+    /// and its edit, written with the placeholder, still applies to the real file.
+    #[test]
+    fn fixes_files_with_secrets_without_sending_them() {
+        let dir = std::env::temp_dir().join(format!("td-mask-fix-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".env"), "API_KEY=s3cr3t-value\nPORT=80\n").unwrap();
+
+        let mut masking = Masking::new(Arc::new(Redactor::new()), true, Vec::new(), Vec::new());
+        let files = fix::file_context("Error in .env: PORT must be above 1024", &dir);
+        assert!(files.contains("s3cr3t-value"), "the file was read: {files}");
+        let sent = mask_messages(&mut masking, &[prompt::fix_message("", &files)]);
+        assert!(!sent[0].content.contains("s3cr3t-value"));
+        assert!(sent[0].content.contains("API_KEY=__SECRET_1__"));
+        assert!(system_for("sys".into(), &masking).contains("__SECRET_1__ are secrets"));
+
+        let answer = r#"{"explanation": "Port too low.", "edits": [{"path": ".env",
+            "old": "API_KEY=__SECRET_1__\nPORT=80", "new": "API_KEY=__SECRET_1__\nPORT=8080"}],
+            "command": "API_KEY=__SECRET_1__ npm start"}"#;
+        let fix = fix::validate(fix::parse(&masking.unmask_json(answer)).unwrap(), &dir);
+        assert_eq!(fix.edits.len(), 1, "{:?}", fix.note);
+        assert_eq!(fix.edits[0].new, "API_KEY=s3cr3t-value\nPORT=8080");
+        assert_eq!(
+            fix.command.as_deref(),
+            Some("API_KEY=s3cr3t-value npm start")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_patterns_on_save() {
+        let settings = AiSettings {
+            hide_patterns: vec!["[".into()],
+            ..AiSettings::default()
+        };
+        assert!(redact::compile(&settings.hide_patterns).is_err());
+    }
 }

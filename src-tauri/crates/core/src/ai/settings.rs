@@ -55,6 +55,12 @@ pub struct AiSettings {
     pub autosuggest: bool,
     /// Send nothing to the model unless the user asks; overrides the two above.
     pub manual_only: bool,
+    /// Replace secrets with placeholders before anything is sent (see redact.rs).
+    pub mask_secrets: bool,
+    /// The user's own patterns to hide, as regular expressions.
+    pub hide_patterns: Vec<String>,
+    /// The user's commands that take a secret, like `mytool -k {secret}` (see redact.rs).
+    pub hide_commands: Vec<String>,
 }
 
 impl Default for AiSettings {
@@ -71,6 +77,9 @@ impl Default for AiSettings {
             auto_fix: true,
             autosuggest: true,
             manual_only: false,
+            mask_secrets: true,
+            hide_patterns: Vec::new(),
+            hide_commands: Vec::new(),
         }
     }
 }
@@ -100,7 +109,7 @@ mod tests {
         let s = AiSettings::from_json(Some(r#"{"provider":"ollama"}"#));
         assert_eq!(s.provider, ProviderKind::Ollama);
         assert_eq!(s.claude.strong_model, "claude-opus-5-5");
-        assert!(s.auto_fix && s.autosuggest && !s.manual_only);
+        assert!(s.auto_fix && s.autosuggest && !s.manual_only && s.mask_secrets);
         assert_eq!(
             AiSettings::from_json(Some("not json")),
             AiSettings::default()

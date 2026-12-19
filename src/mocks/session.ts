@@ -102,6 +102,9 @@ export const mockSettings: SettingsView = {
     autoFix: true,
     autosuggest: true,
     manualOnly: false,
+    maskSecrets: true,
+    hidePatterns: [],
+    hideCommands: [],
     claude: {
       baseUrl: "https://api.anthropic.com",
       fastModel: "claude-haiku-5-5",
@@ -111,6 +114,7 @@ export const mockSettings: SettingsView = {
     ollama: { baseUrl: "http://localhost:11434", fastModel: "llama3.2", strongModel: "llama3.2" },
   },
   keys: { claude: null, openai: null },
+  hiddenValues: 0,
 };
 
 /** Streamed in the browser preview, where there is no backend to ask. */

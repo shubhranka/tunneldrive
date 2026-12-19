@@ -42,7 +42,7 @@ function onEvent(tabId: string, id: string, event: AiEvent) {
     if (b.status !== "streaming") return b; // cancelled
     switch (event.type) {
       case "started":
-        return { ...b, model: event.model };
+        return { ...b, model: event.model, hidden: event.hidden };
       case "delta":
         return { ...b, answer: b.answer + event.text };
       case "done":

@@ -110,6 +110,7 @@ args! {
     FixUndo { backup: String }
     Settings { settings: AiSettings }
     ApiKey { provider: ProviderKind, key: Option<String> }
+    HiddenValue { value: String }
     Channels { channels: Vec<u64> }
 }
 
@@ -242,6 +243,15 @@ fn call(ctx: &Ctx, cmd: &str, args: Value, channel: Option<u64>) -> Result<Optio
         "api_key_set" => {
             let a: ApiKey = parse(args)?;
             ctx.later(ai::api_key_set(a.provider, a.key))
+        }
+        "hidden_value_add" => {
+            let a: HiddenValue = parse(args)?;
+            let core = core.clone();
+            ctx.later(async move { ai::hidden_value_add(&core, a.value).await })
+        }
+        "hidden_values_clear" => {
+            let core = core.clone();
+            ctx.later(async move { ai::hidden_values_clear(&core).await })
         }
         "channel_close" => {
             let a: Channels = parse(args)?;

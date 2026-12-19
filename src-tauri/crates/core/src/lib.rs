@@ -7,6 +7,7 @@ pub mod context;
 pub mod fix;
 mod parser;
 pub mod pty;
+pub mod redact;
 pub mod secrets;
 pub mod shell_integration;
 pub mod store;

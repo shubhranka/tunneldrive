@@ -159,7 +159,12 @@ export const AiBlock = memo(function AiBlock({ block, tabId, canRun }: Props) {
             Stop
           </button>
         )}
-        {block.model && <span className={styles.model}>{block.model}</span>}
+        {block.model && (
+          <span className={styles.model}>
+            {block.model}
+            {!!block.hidden && ` · ${block.hidden} secret${block.hidden === 1 ? "" : "s"} hidden`}
+          </span>
+        )}
       </div>
 
       {segments.map((seg, i) =>

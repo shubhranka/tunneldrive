@@ -61,3 +61,27 @@ pub fn delete(kind: ProviderKind) -> Result<(), String> {
         Err(e) => Err(e.to_string()),
     }
 }
+
+/// Keychain account for the exact values the user asked to hide from the AI.
+const HIDDEN_VALUES: &str = "hidden-values";
+
+/// The values the user asked to hide from the AI. Like keys, they never go back to the UI.
+pub fn hidden_values() -> Vec<String> {
+    entry(HIDDEN_VALUES)
+        .ok()
+        .and_then(|e| e.get_password().ok())
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default()
+}
+
+pub fn set_hidden_values(values: &[String]) -> Result<(), String> {
+    let entry = entry(HIDDEN_VALUES)?;
+    if values.is_empty() {
+        return match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        };
+    }
+    let json = serde_json::to_string(values).map_err(|e| e.to_string())?;
+    entry.set_password(&json).map_err(|e| e.to_string())
+}

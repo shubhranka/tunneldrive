@@ -2,6 +2,11 @@
 
 use super::{Message, Role};
 
+/// Added to the system prompt when secrets in the request were replaced.
+pub const PLACEHOLDERS: &str = "Values written like __SECRET_1__ are secrets hidden from you. Where \
+the real value is needed, write the placeholder exactly as given; the app swaps in the real value before \
+the user sees or runs anything. Don't ask for the values or comment on them.";
+
 pub fn system(shell: &str) -> String {
     format!(
         "You are the assistant built into TunnelDrive, a terminal app. The user works in a {shell} \

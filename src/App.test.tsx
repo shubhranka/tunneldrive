@@ -181,6 +181,39 @@ describe("App (design mock)", () => {
     await waitFor(() => expect(useTerminal.getState().ai?.settings.manualOnly).toBe(true));
   });
 
+  it("saves patterns of secrets to hide, one per line", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /AI model/ }));
+    const dialog = screen.getByRole("dialog", { name: "AI settings" });
+    expect(within(dialog).getByLabelText("Hide secrets from the AI")).toBeChecked();
+    expect(within(dialog).getByLabelText("Also hide these exact values")).toHaveAttribute(
+      "type",
+      "password",
+    );
+    fireEvent.change(within(dialog).getByLabelText("Also hide text matching"), {
+      target: { value: "corp-[0-9]{6}\n\n  pin=(\\d+)  \n" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Your commands that take a secret"), {
+      target: { value: "mytool login -k {secret}\n" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(useTerminal.getState().ai?.settings.hidePatterns).toEqual([
+        "corp-[0-9]{6}",
+        "pin=(\\d+)",
+      ]),
+    );
+    expect(useTerminal.getState().ai?.settings.hideCommands).toEqual(["mytool login -k {secret}"]);
+  });
+
+  it("hides the pattern fields when hiding secrets is off", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /AI model/ }));
+    const dialog = screen.getByRole("dialog", { name: "AI settings" });
+    fireEvent.click(within(dialog).getByLabelText("Hide secrets from the AI"));
+    expect(within(dialog).queryByLabelText("Also hide text matching")).not.toBeInTheDocument();
+  });
+
   it("shows when a suggested command ran and offers to run it again", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Ask AI" }));
@@ -290,11 +323,11 @@ describe("App (design mock)", () => {
       useTerminal.setState({ ai: { ...ai, keys: { claude: "env" } } });
       expect(type("git commit -am ")).toBe('"fix(auth): parse TOKEN_TTL as number"');
       useTerminal.setState({
-        ai: { settings: { ...ai.settings, autosuggest: false }, keys: { claude: "env" } },
+        ai: { ...ai, settings: { ...ai.settings, autosuggest: false }, keys: { claude: "env" } },
       });
       expect(type("git commit -am ")).toBe("");
       useTerminal.setState({
-        ai: { settings: { ...ai.settings, manualOnly: true }, keys: { claude: "env" } },
+        ai: { ...ai, settings: { ...ai.settings, manualOnly: true }, keys: { claude: "env" } },
       });
       expect(type("git commit -am ")).toBe("");
     });
@@ -330,7 +363,9 @@ describe("App (design mock)", () => {
     it("suggests one automatically after a failure when a key is set", () => {
       const ai = useTerminal.getState().ai!;
       const auto = (keys: typeof ai.keys, autoFix = true, manualOnly = false) => {
-        useTerminal.setState({ ai: { settings: { ...ai.settings, autoFix, manualOnly }, keys } });
+        useTerminal.setState({
+          ai: { ...ai, settings: { ...ai.settings, autoFix, manualOnly }, keys },
+        });
         useTerminal.getState().dismissFix("b2");
         scheduleAutoFix("t1", "b2");
         act(() => vi.advanceTimersByTime(700));

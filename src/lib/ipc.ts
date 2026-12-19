@@ -118,7 +118,8 @@ export function tabsSave(tabs: SavedTabs): Promise<void> {
 // --- AI -----------------------------------------------------------------------
 
 export type AiEvent =
-  | { type: "started"; provider: string; model: string }
+  /** `hidden`: secrets replaced with placeholders before sending. */
+  | { type: "started"; provider: string; model: string; hidden?: number }
   | { type: "delta"; text: string }
   | { type: "done"; ask: AskSummary }
   /** `discard`: the model declined, so the partial answer shouldn't be shown. */
@@ -224,6 +225,8 @@ export function fixUndo(backup: string): Promise<void> {
 export type SettingsView = {
   settings: AiSettings;
   keys: Partial<Record<ProviderKind, KeySource>>;
+  /** How many exact values are hidden from the AI; the values stay in the keychain. */
+  hiddenValues: number;
 };
 
 export function aiSettingsGet(): Promise<SettingsView> {
@@ -237,4 +240,13 @@ export function aiSettingsSet(settings: AiSettings): Promise<void> {
 /** Stores the key in the keychain; null removes it. */
 export function apiKeySet(provider: ProviderKind, key: string | null): Promise<void> {
   return invoke("api_key_set", { provider, key });
+}
+
+/** Adds an exact value to hide from the AI; stored in the keychain. */
+export function hiddenValueAdd(value: string): Promise<void> {
+  return invoke("hidden_value_add", { value });
+}
+
+export function hiddenValuesClear(): Promise<void> {
+  return invoke("hidden_values_clear");
 }
