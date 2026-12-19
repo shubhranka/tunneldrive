@@ -1,6 +1,8 @@
-# Builds the app when a version tag is pushed and attaches it to a draft release.
-# Release: bump the version in package.json, src-tauri/Cargo.toml and
-# src-tauri/tauri.conf.json, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
+# Builds the app and the VS Code extension when a version tag is pushed and
+# attaches them to a draft release.
+# Release: bump the version in package.json, src-tauri/Cargo.toml,
+# src-tauri/tauri.conf.json and vscode/package.json, then
+# `git tag vX.Y.Z && git push origin vX.Y.Z`.
 name: Release
 
 on:
@@ -63,6 +65,7 @@ jobs:
             - **macOS, Apple Silicon:** `TunnelDrive_*_aarch64.dmg`
             - **macOS, Intel:** `TunnelDrive_*_x64.dmg`
             - **Linux:** `.AppImage`, `.deb` or `.rpm`
+            - **VS Code extension:** `tunneldrive-*-<platform>.vsix` (`darwin-arm64`, `darwin-x64` or `linux-x64`). Install it with **Extensions: Install from VSIX…** in the command palette.
 
             ### Opening on macOS
             These builds aren't signed or notarized yet, so macOS may say the app "is damaged" or "can't be opened". After moving it to Applications, run:
@@ -77,3 +80,72 @@ jobs:
           releaseDraft: true
           prerelease: true
           args: --target ${{ matrix.target }}
+
+  # One .vsix per platform, each with that platform's sidecar binary.
+  vscode:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: darwin-arm64
+            rust: aarch64-apple-darwin
+          - platform: macos-latest
+            target: darwin-x64
+            rust: x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            target: linux-x64
+            rust: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.platform }}
+    defaults:
+      run:
+        working-directory: vscode
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+
+      # Node 24 runs the build scripts straight from TypeScript.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: sidecar-${{ matrix.rust }}
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run package -- --target ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix-${{ matrix.target }}
+          path: vscode/*.vsix
+          if-no-files-found: error
+
+  # Waits for the app build, which creates the draft release.
+  attach-vsix:
+    needs: [build, vscode]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-*
+          merge-multiple: true
+
+      - run: gh release upload "${{ github.ref_name }}" *.vsix --clobber --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
