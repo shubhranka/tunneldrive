@@ -4110,6 +4110,16 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 name = "tunneldrive"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tunneldrive-core",
+]
+
+[[package]]
+name = "tunneldrive-core"
+version = "0.1.0"
+dependencies = [
  "futures-util",
  "keyring",
  "portable-pty",
@@ -4117,8 +4127,17 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "tauri",
- "tauri-build",
+ "tokio",
+]
+
+[[package]]
+name = "tunneldrive-sidecar"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "tunneldrive-core",
 ]
 
 [[package]]

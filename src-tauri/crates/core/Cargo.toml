@@ -1,0 +1,17 @@
+[package]
+name = "tunneldrive-core"
+version = "0.1.0"
+description = "TunnelDrive's backend: shells, AI providers and storage, shared by the app and the sidecar"
+license = "MIT"
+authors = ["Shubhranka"]
+edition = "2024"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+portable-pty = "0.9"
+futures-util = "0.3.34"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "stream", "rustls", "http2"] }
+tokio = { version = "1", features = ["rt"] }

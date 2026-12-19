@@ -1,32 +1,29 @@
-//! Tauri commands for asking the AI and managing its settings.
+//! Commands for asking the AI and managing its settings.
 
 use super::{
     AiError, AiSettings, ChatRequest, Message, ProviderKind, prompt, provider, stream_chat,
 };
 use crate::agent::{self, Step};
 use crate::fix::{self, Edit, Fix};
-use crate::pty::PtyManager;
 use crate::secrets::{self, KeySource};
 use crate::store::{Ask, AskSummary, Store, now_ms};
-use crate::{context, suggest};
+use crate::{Core, Sink, context, suggest};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::async_runtime::{self, JoinHandle};
-use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
+use tokio::task::{JoinHandle, spawn_blocking};
 
 const SETTINGS_KEY: &str = "ai";
 
 pub struct AiManager {
     client: Client,
     /// Answers being streamed, by request id, so they can be cancelled.
-    tasks: Mutex<HashMap<String, JoinHandle<()>>>,
+    tasks: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
 }
 
 impl AiManager {
@@ -39,22 +36,27 @@ impl AiManager {
             .expect("HTTP client");
         Self {
             client,
-            tasks: Mutex::default(),
+            tasks: Arc::default(),
         }
     }
 }
 
+impl Default for AiManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Runs `task` in the background, cancellable with `ai_cancel(id)`.
-fn track(app: &AppHandle, id: String, task: impl Future<Output = ()> + Send + 'static) {
-    let ai = app.state::<AiManager>();
+fn track(core: &Core, id: String, task: impl Future<Output = ()> + Send + 'static) {
+    let registry = core.ai.tasks.clone();
     // Hold the lock while spawning so the task can't finish and deregister
     // before it is registered.
-    let mut tasks = ai.tasks.lock().unwrap();
-    let app = app.clone();
+    let mut tasks = core.ai.tasks.lock().unwrap();
     let key = id.clone();
-    let handle = async_runtime::spawn(async move {
+    let handle = core.rt.spawn(async move {
         task.await;
-        app.state::<AiManager>().tasks.lock().unwrap().remove(&key);
+        registry.lock().unwrap().remove(&key);
     });
     tasks.insert(id, handle);
 }
@@ -99,19 +101,12 @@ pub enum AiEvent {
     },
 }
 
-#[tauri::command]
-pub fn ai_ask(
-    app: AppHandle,
-    ai: State<AiManager>,
-    store: State<Store>,
-    request: AskRequest,
-    on_event: Channel<AiEvent>,
-) {
-    let settings = load_settings(&store);
+pub fn ai_ask(core: &Core, request: AskRequest, on_event: impl Sink<AiEvent>) {
+    let settings = load_settings(&core.store);
     let provider = match provider(&settings) {
         Ok(p) => p,
         Err(e) => {
-            let _ = on_event.send(AiEvent::Error {
+            on_event.send(AiEvent::Error {
                 message: e.message().to_string(),
                 discard: false,
             });
@@ -119,12 +114,12 @@ pub fn ai_ask(
         }
     };
     let model = settings.get(settings.provider).strong_model.clone();
-    let client = ai.client.clone();
+    let client = core.ai.client.clone();
     let id = request.id.clone();
-    let store_app = app.clone();
+    let store = core.store.clone();
 
-    track(&app, id, async move {
-        let _ = on_event.send(AiEvent::Started {
+    track(core, id, async move {
+        on_event.send(AiEvent::Started {
             provider: provider.name().into(),
             model: model.clone(),
         });
@@ -139,7 +134,7 @@ pub fn ai_ask(
         let mut answer = String::new();
         let result = stream_chat(provider.as_ref(), &client, &req, |text| {
             answer.push_str(text);
-            let _ = on_event.send(AiEvent::Delta { text: text.into() });
+            on_event.send(AiEvent::Delta { text: text.into() });
         })
         .await;
 
@@ -153,7 +148,7 @@ pub fn ai_ask(
                     model,
                     created_at: now_ms(),
                 };
-                if let Err(e) = store_app.state::<Store>().ask_save(&ask) {
+                if let Err(e) = store.ask_save(&ask) {
                     eprintln!("[TunnelDrive] saving ask: {e}");
                 }
                 AiEvent::Done {
@@ -168,7 +163,7 @@ pub fn ai_ask(
                 message: e.message().to_string(),
             },
         };
-        let _ = on_event.send(event);
+        on_event.send(event);
     });
 }
 
@@ -205,7 +200,7 @@ async fn suggest_fix(
 ) -> Result<Fix, String> {
     let cwd = PathBuf::from(&request.cwd);
     let (files_cwd, mentions) = (cwd.clone(), request.mentions);
-    let files = async_runtime::spawn_blocking(move || fix::file_context(&mentions, &files_cwd))
+    let files = spawn_blocking(move || fix::file_context(&mentions, &files_cwd))
         .await
         .map_err(|e| e.to_string())?;
 
@@ -222,33 +217,26 @@ async fn suggest_fix(
         .await
         .map_err(|e| e.message().to_string())?;
     let fix = fix::parse(&answer)?;
-    async_runtime::spawn_blocking(move || fix::validate(fix, &cwd))
+    spawn_blocking(move || fix::validate(fix, &cwd))
         .await
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub fn ai_fix(
-    app: AppHandle,
-    ai: State<AiManager>,
-    store: State<Store>,
-    request: FixRequest,
-    on_event: Channel<FixEvent>,
-) {
-    let settings = load_settings(&store);
+pub fn ai_fix(core: &Core, request: FixRequest, on_event: impl Sink<FixEvent>) {
+    let settings = load_settings(&core.store);
     let provider = match provider(&settings) {
         Ok(p) => p,
         Err(e) => {
-            let _ = on_event.send(FixEvent::Error {
+            on_event.send(FixEvent::Error {
                 message: e.message().to_string(),
             });
             return;
         }
     };
     let model = settings.get(settings.provider).strong_model.clone();
-    let client = ai.client.clone();
-    track(&app, request.id.clone(), async move {
-        let _ = on_event.send(FixEvent::Started {
+    let client = core.ai.client.clone();
+    track(core, request.id.clone(), async move {
+        on_event.send(FixEvent::Started {
             provider: provider.name().into(),
             model: model.clone(),
         });
@@ -256,7 +244,7 @@ pub fn ai_fix(
             Ok(fix) => FixEvent::Done { fix },
             Err(message) => FixEvent::Error { message },
         };
-        let _ = on_event.send(event);
+        on_event.send(event);
     });
 }
 
@@ -304,34 +292,27 @@ async fn agent_step(
     let Some(cwd) = request.cwd else {
         return Ok(step);
     };
-    async_runtime::spawn_blocking(move || agent::validate(step, &PathBuf::from(cwd)))
+    spawn_blocking(move || agent::validate(step, &PathBuf::from(cwd)))
         .await
         .map_err(|e| e.to_string())
 }
 
 /// Asks the strong model for the next step of an agent task.
-#[tauri::command]
-pub fn ai_agent(
-    app: AppHandle,
-    ai: State<AiManager>,
-    store: State<Store>,
-    request: AgentRequest,
-    on_event: Channel<AgentEvent>,
-) {
-    let settings = load_settings(&store);
+pub fn ai_agent(core: &Core, request: AgentRequest, on_event: impl Sink<AgentEvent>) {
+    let settings = load_settings(&core.store);
     let provider = match provider(&settings) {
         Ok(p) => p,
         Err(e) => {
-            let _ = on_event.send(AgentEvent::Error {
+            on_event.send(AgentEvent::Error {
                 message: e.message().to_string(),
             });
             return;
         }
     };
     let model = settings.get(settings.provider).strong_model.clone();
-    let client = ai.client.clone();
-    track(&app, request.id.clone(), async move {
-        let _ = on_event.send(AgentEvent::Started {
+    let client = core.ai.client.clone();
+    track(core, request.id.clone(), async move {
+        on_event.send(AgentEvent::Started {
             provider: provider.name().into(),
             model: model.clone(),
         });
@@ -339,7 +320,7 @@ pub fn ai_agent(
             Ok(step) => AgentEvent::Done { step },
             Err(message) => AgentEvent::Error { message },
         };
-        let _ = on_event.send(event);
+        on_event.send(event);
     });
 }
 
@@ -377,34 +358,26 @@ pub enum SuggestEvent {
 const SUGGEST_DIFF_BYTES: usize = 12_000;
 
 /// Completes a command with the fast model; cancellable with `ai_cancel(id)`.
-#[tauri::command]
-pub fn ai_suggest(
-    app: AppHandle,
-    ai: State<AiManager>,
-    store: State<Store>,
-    pty: State<PtyManager>,
-    request: SuggestRequest,
-    on_event: Channel<SuggestEvent>,
-) {
-    let settings = load_settings(&store);
+pub fn ai_suggest(core: &Core, request: SuggestRequest, on_event: impl Sink<SuggestEvent>) {
+    let settings = load_settings(&core.store);
     let provider = match provider(&settings) {
         Ok(p) => p,
         Err(e) => {
-            let _ = on_event.send(SuggestEvent::Error {
+            on_event.send(SuggestEvent::Error {
                 message: e.message().to_string(),
             });
             return;
         }
     };
     let model = settings.get(settings.provider).fast_model.clone();
-    let client = ai.client.clone();
+    let client = core.ai.client.clone();
     let path_env = request
         .session_id
         .as_deref()
-        .and_then(|id| pty.shell_path(id));
-    track(&app, request.id.clone(), async move {
+        .and_then(|id| core.pty.shell_path(id));
+    track(core, request.id.clone(), async move {
         let diff = match (suggest::commit_scope(&request.input), request.cwd) {
-            (Some(all), Some(cwd)) => async_runtime::spawn_blocking(move || {
+            (Some(all), Some(cwd)) => spawn_blocking(move || {
                 context::git_diff(&cwd, path_env.as_deref(), all, SUGGEST_DIFF_BYTES)
             })
             .await
@@ -434,42 +407,29 @@ pub fn ai_suggest(
                     message: e.message().to_string(),
                 },
             };
-        let _ = on_event.send(event);
+        on_event.send(event);
     });
 }
 
-fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("backups"))
-}
-
 /// Applies a fix's edits; returns the id of the backup `fix_undo` restores.
-#[tauri::command]
-pub async fn fix_apply(app: AppHandle, cwd: String, edits: Vec<Edit>) -> Result<String, String> {
+pub async fn fix_apply(core: &Core, cwd: String, edits: Vec<Edit>) -> Result<String, String> {
     static SEQ: AtomicU32 = AtomicU32::new(0);
-    let backups = backups_dir(&app)?;
+    let backups = core.backups.clone();
     let id = format!("{}-{}", now_ms(), SEQ.fetch_add(1, Ordering::Relaxed));
-    async_runtime::spawn_blocking(move || {
-        fix::apply(PathBuf::from(cwd).as_path(), &edits, &backups, &id)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn fix_undo(app: AppHandle, backup: String) -> Result<(), String> {
-    let backups = backups_dir(&app)?;
-    async_runtime::spawn_blocking(move || fix::undo(&backups, &backup))
+    spawn_blocking(move || fix::apply(PathBuf::from(cwd).as_path(), &edits, &backups, &id))
         .await
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub fn ai_cancel(ai: State<AiManager>, id: String) {
-    if let Some(task) = ai.tasks.lock().unwrap().remove(&id) {
+pub async fn fix_undo(core: &Core, backup: String) -> Result<(), String> {
+    let backups = core.backups.clone();
+    spawn_blocking(move || fix::undo(&backups, &backup))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+pub fn ai_cancel(core: &Core, id: String) {
+    if let Some(task) = core.ai.tasks.lock().unwrap().remove(&id) {
         task.abort();
     }
 }
@@ -482,11 +442,11 @@ pub struct SettingsView {
     keys: HashMap<ProviderKind, Option<KeySource>>,
 }
 
-#[tauri::command]
-pub async fn ai_settings_get(app: AppHandle) -> Result<SettingsView, String> {
+pub async fn ai_settings_get(core: &Core) -> Result<SettingsView, String> {
+    let store = core.store.clone();
     // Keychain reads can block on a system prompt.
-    async_runtime::spawn_blocking(move || {
-        let settings = load_settings(&app.state::<Store>());
+    spawn_blocking(move || {
+        let settings = load_settings(&store);
         let keys = [ProviderKind::Claude, ProviderKind::Openai]
             .into_iter()
             .map(|k| (k, secrets::source(k)))
@@ -497,17 +457,15 @@ pub async fn ai_settings_get(app: AppHandle) -> Result<SettingsView, String> {
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub fn ai_settings_set(store: State<Store>, settings: AiSettings) -> Result<(), String> {
+pub fn ai_settings_set(core: &Core, settings: AiSettings) -> Result<(), String> {
     let json = serde_json::to_string(&settings).map_err(|e| e.to_string())?;
-    store
+    core.store
         .set_setting(SETTINGS_KEY, &json)
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
 pub async fn api_key_set(provider: ProviderKind, key: Option<String>) -> Result<(), String> {
-    async_runtime::spawn_blocking(move || match key.filter(|k| !k.trim().is_empty()) {
+    spawn_blocking(move || match key.filter(|k| !k.trim().is_empty()) {
         Some(key) => secrets::set(provider, &key),
         None => secrets::delete(provider),
     })

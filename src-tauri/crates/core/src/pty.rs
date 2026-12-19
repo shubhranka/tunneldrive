@@ -1,5 +1,6 @@
 //! One PTY-backed shell per tab, streaming parsed block events to the frontend.
 
+use crate::Sink;
 use crate::context::{self, ShellContext, display_path};
 use crate::parser::{ParsedEvent, Parser};
 use crate::shell_integration::{self, ShellKind};
@@ -10,8 +11,6 @@ use std::fmt::Display;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Cwd {
@@ -57,14 +56,14 @@ struct Session {
 
 pub struct PtyManager {
     integration_dir: PathBuf,
-    sessions: Mutex<HashMap<String, Arc<Session>>>,
+    sessions: Arc<Mutex<HashMap<String, Arc<Session>>>>,
 }
 
 impl PtyManager {
     pub fn new(integration_dir: PathBuf) -> Self {
         Self {
             integration_dir,
-            sessions: Mutex::default(),
+            sessions: Arc::default(),
         }
     }
 
@@ -81,6 +80,13 @@ impl PtyManager {
             .cloned()
             .ok_or_else(|| format!("no session {id}"))
     }
+
+    /// Ends every shell, for when the UI goes away.
+    pub fn kill_all(&self) {
+        for session in self.sessions.lock().unwrap().values() {
+            let _ = session.killer.lock().unwrap().kill();
+        }
+    }
 }
 
 fn err(e: impl Display) -> String {
@@ -96,15 +102,13 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
-#[tauri::command]
 pub fn pty_spawn(
-    app: AppHandle,
-    state: State<PtyManager>,
+    state: &PtyManager,
     session_id: String,
     cols: u16,
     rows: u16,
     cwd: Option<String>,
-    on_event: Channel<Vec<PtyEvent>>,
+    on_event: impl Sink<Vec<PtyEvent>>,
 ) -> Result<ShellKind, String> {
     if state.sessions.lock().unwrap().contains_key(&session_id) {
         return Err(format!("session {session_id} already exists"));
@@ -136,6 +140,7 @@ pub fn pty_spawn(
         .unwrap()
         .insert(session_id.clone(), session.clone());
 
+    let sessions = state.sessions.clone();
     std::thread::spawn(move || {
         let frontend_alive = read_loop(reader, &session, &on_event);
         if !frontend_alive {
@@ -143,12 +148,8 @@ pub fn pty_spawn(
         }
         let code = child.wait().ok().map(|s| s.exit_code());
         // Remove first so the frontend can respawn under the same id as soon as it hears.
-        app.state::<PtyManager>()
-            .sessions
-            .lock()
-            .unwrap()
-            .remove(&session_id);
-        let _ = on_event.send(vec![PtyEvent::Exit { code }]);
+        sessions.lock().unwrap().remove(&session_id);
+        on_event.send(vec![PtyEvent::Exit { code }]);
     });
 
     Ok(kind)
@@ -159,7 +160,7 @@ pub fn pty_spawn(
 fn read_loop(
     mut reader: Box<dyn Read + Send>,
     session: &Session,
-    channel: &Channel<Vec<PtyEvent>>,
+    sink: &impl Sink<Vec<PtyEvent>>,
 ) -> bool {
     let home = std::env::home_dir();
     let mut parser = Parser::new();
@@ -192,23 +193,21 @@ fn read_loop(
                 ParsedEvent::ShellPath(path) => *session.shell_path.lock().unwrap() = Some(path),
             }
         }
-        if !batch.is_empty() && channel.send(batch).is_err() {
+        if !batch.is_empty() && !sink.send(batch) {
             return false;
         }
     }
 }
 
-#[tauri::command]
-pub fn pty_write(state: State<PtyManager>, session_id: String, data: String) -> Result<(), String> {
+pub fn pty_write(state: &PtyManager, session_id: String, data: String) -> Result<(), String> {
     let session = state.get(&session_id)?;
     let mut writer = session.writer.lock().unwrap();
     writer.write_all(data.as_bytes()).map_err(err)?;
     writer.flush().map_err(err)
 }
 
-#[tauri::command]
 pub fn pty_resize(
-    state: State<PtyManager>,
+    state: &PtyManager,
     session_id: String,
     cols: u16,
     rows: u16,
@@ -218,21 +217,19 @@ pub fn pty_resize(
     master.resize(size(cols, rows)).map_err(err)
 }
 
-#[tauri::command]
-pub fn pty_kill(state: State<PtyManager>, session_id: String) -> Result<(), String> {
+pub fn pty_kill(state: &PtyManager, session_id: String) -> Result<(), String> {
     let session = state.get(&session_id)?;
     let mut killer = session.killer.lock().unwrap();
     killer.kill().map_err(err)
 }
 
-#[tauri::command]
 pub async fn shell_context(
-    state: State<'_, PtyManager>,
+    state: &PtyManager,
     session_id: String,
     cwd: String,
 ) -> Result<ShellContext, String> {
     let path_env = state.get(&session_id)?.shell_path.lock().unwrap().clone();
-    tauri::async_runtime::spawn_blocking(move || context::gather(&cwd, path_env.as_deref()))
+    tokio::task::spawn_blocking(move || context::gather(&cwd, path_env.as_deref()))
         .await
         .map_err(err)
 }

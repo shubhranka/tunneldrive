@@ -5,7 +5,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Mutex;
-use tauri::State;
 
 /// Older history rows are dropped past this many.
 const HISTORY_LIMIT: i64 = 10_000;
@@ -252,66 +251,52 @@ fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
-#[tauri::command]
-pub fn history_load(store: State<Store>, limit: usize) -> std::result::Result<Vec<String>, String> {
+pub fn history_load(store: &Store, limit: usize) -> std::result::Result<Vec<String>, String> {
     store.history_recent(limit).map_err(err)
 }
 
-#[tauri::command]
-pub fn history_add(store: State<Store>, command: String) -> std::result::Result<(), String> {
+pub fn history_add(store: &Store, command: String) -> std::result::Result<(), String> {
     store.history_add(&command, now_ms()).map_err(err)
 }
 
-#[tauri::command]
-pub fn asks_recent(
-    store: State<Store>,
-    limit: usize,
-) -> std::result::Result<Vec<AskSummary>, String> {
+pub fn asks_recent(store: &Store, limit: usize) -> std::result::Result<Vec<AskSummary>, String> {
     store.asks_recent(limit).map_err(err)
 }
 
-#[tauri::command]
-pub fn ask_get(store: State<Store>, id: String) -> std::result::Result<Option<Ask>, String> {
+pub fn ask_get(store: &Store, id: String) -> std::result::Result<Option<Ask>, String> {
     store.ask_get(&id).map_err(err)
 }
 
-#[tauri::command]
-pub fn ask_delete(store: State<Store>, id: String) -> std::result::Result<(), String> {
+pub fn ask_delete(store: &Store, id: String) -> std::result::Result<(), String> {
     store.ask_delete(&id).map_err(err)
 }
 
-#[tauri::command]
-pub fn asks_clear(store: State<Store>) -> std::result::Result<(), String> {
+pub fn asks_clear(store: &Store) -> std::result::Result<(), String> {
     store.asks_clear().map_err(err)
 }
 
-#[tauri::command]
-pub fn workflows_list(store: State<Store>) -> std::result::Result<Vec<Workflow>, String> {
+pub fn workflows_list(store: &Store) -> std::result::Result<Vec<Workflow>, String> {
     store.workflows().map_err(err)
 }
 
-#[tauri::command]
-pub fn workflow_save(store: State<Store>, workflow: Workflow) -> std::result::Result<(), String> {
+pub fn workflow_save(store: &Store, workflow: Workflow) -> std::result::Result<(), String> {
     if workflow.name.trim().is_empty() || workflow.commands.is_empty() {
         return Err("A workflow needs a name and at least one command".into());
     }
     store.workflow_save(&workflow, now_ms()).map_err(err)
 }
 
-#[tauri::command]
-pub fn workflow_delete(store: State<Store>, id: String) -> std::result::Result<(), String> {
+pub fn workflow_delete(store: &Store, id: String) -> std::result::Result<(), String> {
     store.workflow_delete(&id).map_err(err)
 }
 
 /// The open tabs as the frontend saved them (JSON), or null on first launch.
-#[tauri::command]
-pub fn tabs_load(store: State<Store>) -> std::result::Result<Option<serde_json::Value>, String> {
+pub fn tabs_load(store: &Store) -> std::result::Result<Option<serde_json::Value>, String> {
     let saved = store.setting(TABS_KEY).map_err(err)?;
     Ok(saved.and_then(|s| serde_json::from_str(&s).ok()))
 }
 
-#[tauri::command]
-pub fn tabs_save(store: State<Store>, tabs: serde_json::Value) -> std::result::Result<(), String> {
+pub fn tabs_save(store: &Store, tabs: serde_json::Value) -> std::result::Result<(), String> {
     store.set_setting(TABS_KEY, &tabs.to_string()).map_err(err)
 }
 
