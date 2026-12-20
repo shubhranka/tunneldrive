@@ -60,7 +60,7 @@ For anything else, use **TunnelDrive: AI Settings**:
 
 ## Requirements
 
-- An Apple Silicon Mac, with zsh, bash or fish. Intel Macs and Linux are coming next; Windows isn't supported yet.
+- macOS (Apple Silicon or Intel), or Linux (x64 or Arm) as new as Ubuntu 22.04 or Debian 12, with zsh, bash or fish. Windows isn't supported yet.
 - VS Code 1.95 or later.
 
 ## License

@@ -59,7 +59,7 @@ It knows common token formats, private keys, `API_KEY=…`-style values, and the
 - **Workflows:** saved command sequences with `{{placeholders}}`. Select blocks and save them as a workflow, then run it from the sidebar or the palette.
 - **Tabs:** each tab has its own shell. Double-click a tab to rename it, drag tabs to reorder them, and your tabs come back after a restart.
 - **Shell integration:** zsh, bash and fish load your own rc files as usual.
-- **VS Code:** pick _TunnelDrive_ from the terminal panel's new-terminal dropdown for the same fixes, answers (`? question`), agent tasks (`?? task`), completions and secret hiding, drawn as text in VS Code's own terminal. Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=shubhranka.tunneldrive) or [Open VSX](https://open-vsx.org/extension/shubhranka/tunneldrive) (Apple Silicon Macs for now), or see [vscode/README.md](vscode/README.md).
+- **VS Code:** pick _TunnelDrive_ from the terminal panel's new-terminal dropdown for the same fixes, answers (`? question`), agent tasks (`?? task`), completions and secret hiding, drawn as text in VS Code's own terminal. Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=shubhranka.tunneldrive) or [Open VSX](https://open-vsx.org/extension/shubhranka/tunneldrive) (macOS and Linux), or see [vscode/README.md](vscode/README.md).
 
 ## AI providers
 
