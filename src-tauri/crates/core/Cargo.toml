@@ -2,7 +2,8 @@
 name = "tunneldrive-core"
 version = "0.1.0"
 description = "TunnelDrive's backend: shells, AI providers and storage, shared by the app and the sidecar"
-license = "MIT"
+license-file = "../../../LICENSE"
+publish = false
 authors = ["Shubhranka"]
 edition = "2024"
 

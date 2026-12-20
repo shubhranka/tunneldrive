@@ -62,3 +62,7 @@ For anything else, use **TunnelDrive: AI Settings**:
 
 - An Apple Silicon Mac, with zsh, bash or fish. Intel Macs and Linux are coming next; Windows isn't supported yet.
 - VS Code 1.95 or later.
+
+## License
+
+Copyright © 2026 Shubhranka. All rights reserved. You may install and use TunnelDrive, but you may not copy, modify or redistribute it without written permission. See [LICENSE](LICENSE).

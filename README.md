@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-F2A33A?style=flat-square&labelColor=0B0D0C" /></a>
+  <a href="LICENSE"><img alt="License: proprietary" src="https://img.shields.io/badge/license-proprietary-F2A33A?style=flat-square&labelColor=0B0D0C" /></a>
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-F2A33A?style=flat-square&labelColor=0B0D0C" />
   <img alt="React and TypeScript" src="https://img.shields.io/badge/React-TypeScript-F2A33A?style=flat-square&labelColor=0B0D0C" />
   <img alt="Rust" src="https://img.shields.io/badge/Rust-backend-F2A33A?style=flat-square&labelColor=0B0D0C" />
@@ -165,4 +165,6 @@ cd src-tauri && cargo test && cargo clippy
 
 ## License
 
-[MIT](LICENSE). The bundled Inter and JetBrains Mono fonts are under the SIL Open Font License; see [src/assets/fonts/LICENSES.txt](src/assets/fonts/LICENSES.txt).
+Copyright © 2026 Shubhranka. All rights reserved. You may install and use the official builds of TunnelDrive, but you may not copy, modify or redistribute its code without written permission; see [LICENSE](LICENSE). Versions released before this change stay under the MIT License.
+
+The bundled Inter and JetBrains Mono fonts are under the SIL Open Font License; see [src/assets/fonts/LICENSES.txt](src/assets/fonts/LICENSES.txt).

@@ -1,21 +1,64 @@
-MIT License
+TunnelDrive License
 
-Copyright (c) 2026 Shubhranka
+Copyright (c) 2026 Shubhranka. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+TunnelDrive, including its source code, the desktop app, the VS Code extension,
+its documentation and its artwork (together, the "Software"), is the property
+of Shubhranka (the "Author") and is protected by copyright law.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Permission to use
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+   You may install and use the official builds of the Software, as published
+   by the Author on GitHub Releases, the Visual Studio Marketplace and Open
+   VSX, for personal or commercial work.
+
+   You may read the source code in the Author's repository to understand how
+   the Software works, report problems or suggest changes to the Author.
+
+2. Restrictions
+
+   Except as allowed in section 1, or with the Author's prior written
+   permission, you may not:
+
+   a. copy the Software or any part of its source code, other than the copies
+      made automatically when you install, run or view it;
+   b. modify the Software or create works based on it;
+   c. distribute, publish, sublicense, sell, rent or lend the Software or any
+      part of it, including modified versions;
+   d. remove or change this license or any copyright notice; or
+   e. use the Software's name or artwork for another product.
+
+   To ask for permission, contact the Author at shubhrankavarma@gmail.com or
+   through the Software's GitHub repository.
+
+3. Contributions
+
+   If you send the Author changes, you agree that the Author may use, change
+   and distribute them as part of the Software under any license.
+
+4. Third-party components
+
+   The Software includes components owned by others, such as fonts and open
+   source libraries. Those components are covered by their own licenses, which
+   this license does not change. The bundled fonts are under the SIL Open Font
+   License; see src/assets/fonts/LICENSES.txt.
+
+5. Earlier versions
+
+   Versions of the Software published before this license was adopted were
+   released under the MIT License, and stay under it. This license applies to
+   versions published after it.
+
+6. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+   ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+7. Termination
+
+   If you break this license, your permission to use the Software ends
+   automatically.

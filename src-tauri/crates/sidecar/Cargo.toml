@@ -2,7 +2,8 @@
 name = "tunneldrive-sidecar"
 version = "0.1.0"
 description = "TunnelDrive's backend over stdio, for the VS Code extension"
-license = "MIT"
+license-file = "../../../LICENSE"
+publish = false
 authors = ["Shubhranka"]
 edition = "2024"
 
