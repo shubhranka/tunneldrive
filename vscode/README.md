@@ -2,6 +2,8 @@
 
 An AI terminal in VS Code's terminal panel. Pick **TunnelDrive** from the new-terminal dropdown (the **˅** next to **+**), or run **TunnelDrive: New Terminal**.
 
+Install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=shubhranka.tunneldrive) or [Open VSX](https://open-vsx.org/extension/shubhranka/tunneldrive) (for VSCodium, Cursor, Windsurf and others), or search for "TunnelDrive" in the Extensions view.
+
 ```
 ~/app git:(main) ❯ npm run build
 src/a.ts:3 error TS2304: Cannot find name 'foo'.
@@ -58,5 +60,5 @@ For anything else, use **TunnelDrive: AI Settings**:
 
 ## Requirements
 
-- macOS or Linux, with zsh, bash or fish. Windows isn't supported yet.
+- An Apple Silicon Mac, with zsh, bash or fish. Intel Macs and Linux are coming next; Windows isn't supported yet.
 - VS Code 1.95 or later.
