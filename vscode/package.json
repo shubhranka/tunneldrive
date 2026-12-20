@@ -3,9 +3,8 @@
   "displayName": "TunnelDrive",
   "description": "The TunnelDrive AI terminal in VS Code's terminal panel",
   "version": "0.1.0",
-  "private": true,
   "license": "MIT",
-  "publisher": "tunneldrive",
+  "publisher": "shubhranka",
   "icon": "icon.png",
   "repository": {
     "type": "git",
