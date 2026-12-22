@@ -1,7 +1,1 @@
-<!-- App icon source for `npx tauri icon src-tauri/app-icon.svg`. From design/Logo 2 · Speed chevrons, inset to the macOS icon grid. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-7.75 -7.75 79.5 79.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <rect width="64" height="64" rx="14" fill="#F2A33A"/>
-  <path d="M14 18l14 14-14 14" stroke="#1A1205" stroke-width="5.5"/>
-  <path d="M30 22.5l9.5 9.5-9.5 9.5" stroke="#1A1205" stroke-opacity="0.6" stroke-width="4.5"/>
-  <path d="M42.5 27l5 5-5 5" stroke="#1A1205" stroke-opacity="0.32" stroke-width="3.5"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" fill="none" stroke-linecap="round" stroke-linejoin="round" viewBox="-7.75 -7.75 79.5 79.5"><rect width="64" height="64" fill="#F2A33A" rx="14"/><path stroke="#1A1205" stroke-width="5.5" d="M14 18l14 14-14 14"/><path stroke="#1A1205" stroke-opacity=".6" stroke-width="4.5" d="M30 22.5l9.5 9.5-9.5 9.5"/><path stroke="#1A1205" stroke-opacity=".32" stroke-width="3.5" d="M42.5 27l5 5-5 5"/></svg>
