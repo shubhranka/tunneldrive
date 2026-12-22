@@ -106,7 +106,17 @@ Detection works by pattern, so a secret with no label and no familiar format, gi
 
 ## Getting started
 
-There are no prebuilt releases yet, so build it from source. You need [Node.js](https://nodejs.org) 22 or later, [Rust](https://rustup.rs) (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+On macOS, install it with [Homebrew](https://brew.sh):
+
+```sh
+brew tap shubhranka/tap
+brew trust shubhranka/tap   # Homebrew only loads third-party taps you trust
+brew install --cask tunneldrive
+```
+
+or download a `.dmg` (macOS) or an `.AppImage`, `.deb` or `.rpm` (Linux) from [Releases](https://github.com/shubhranka/tunneldrive/releases).
+
+To build it from source, you need [Node.js](https://nodejs.org) 22 or later, [Rust](https://rustup.rs) (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```sh
 git clone https://github.com/shubhranka/tunneldrive.git

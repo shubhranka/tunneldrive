@@ -1,0 +1,52 @@
+# Points the cask in shubhranka/homebrew-tap at a release once it's published.
+# Needs a HOMEBREW_TAP_TOKEN secret: a fine-grained token with read and write
+# access to the contents of shubhranka/homebrew-tap.
+name: Homebrew
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v0.1.1
+        required: true
+
+jobs:
+  cask:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: shubhranka/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      - name: Update the cask
+        run: |
+          version="${TAG#v}"
+          digest() {
+            gh release view "$TAG" --repo "${{ github.repository }}" --json assets \
+              --jq ".assets[] | select(.name == \"TunnelDrive_${version}_$1.dmg\") | .digest | ltrimstr(\"sha256:\")"
+          }
+          arm=$(digest aarch64)
+          intel=$(digest x64)
+          if [ -z "$arm" ] || [ -z "$intel" ]; then
+            echo "The macOS DMGs are missing from $TAG" >&2
+            exit 1
+          fi
+          sed -i -E \
+            -e "s/^  version \".*\"/  version \"$version\"/" \
+            -e "s/arm:   \"[0-9a-f]{64}\"/arm:   \"$arm\"/" \
+            -e "s/intel: \"[0-9a-f]{64}\"/intel: \"$intel\"/" \
+            Casks/tunneldrive.rb
+          git diff
+
+      - name: Push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update tunneldrive to ${TAG#v}" || exit 0
+          git push
