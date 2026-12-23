@@ -14,8 +14,26 @@ describe("normalizeOutput", () => {
     expect(normalizeOutput("10%\r50%\r")).toBe("50%");
   });
 
-  it("carries colours across redraws", () => {
-    expect(normalizeOutput("\x1b[32mloading\rdone")).toBe("\x1b[32mdone");
+  it("overwrites in place, like a terminal, unless the line is erased", () => {
+    expect(plainOutput("loading\rdone")).toBe("doneing");
+    expect(plainOutput("loading\r\x1b[Kdone")).toBe("done");
+  });
+
+  it("keeps colours per character", () => {
+    expect(normalizeOutput("\x1b[32mok\x1b[0m!")).toBe("\x1b[0m\x1b[32mok\x1b[0m!");
+  });
+
+  it("redraws earlier lines moved to with cursor-up (docker pull)", () => {
+    const raw =
+      "Pulling from ros\r\n" +
+      "\r\n\x1b[1A\x1b[2K\ra1: Downloading 10%\r\x1b[1B" +
+      "\r\n\x1b[1A\x1b[2K\rb2: Downloading 5%\r\x1b[1B" +
+      "\x1b[2A\x1b[2K\ra1: Download complete\r\x1b[2B";
+    expect(plainOutput(raw)).toBe("Pulling from ros\na1: Download complete\nb2: Downloading 5%");
+  });
+
+  it("drops cursor visibility and other private modes", () => {
+    expect(plainOutput("\x1b[?25lhi\x1b[?25h")).toBe("hi");
   });
 
   it("applies backspaces", () => {

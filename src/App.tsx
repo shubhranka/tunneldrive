@@ -30,6 +30,7 @@ import { loadWorkflows } from "./terminal/workflows";
 /** Scrolls to the newest output unless the user has scrolled up to read. */
 function useStickToBottom(ref: RefObject<HTMLElement | null>, mounted: boolean, content: unknown) {
   const stuck = useRef(true);
+  const resizes = useRef<ResizeObserver | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -37,12 +38,31 @@ function useStickToBottom(ref: RefObject<HTMLElement | null>, mounted: boolean, 
     const onScroll = () => {
       stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
     };
+    // Blocks also grow after their content changes (output is laid out a frame later),
+    // and the area shrinks when the composer grows.
+    const observer = new ResizeObserver(() => {
+      if (stuck.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    for (const child of el.children) observer.observe(child);
+    resizes.current = observer;
     el.addEventListener("scroll", onScroll);
-    return () => el.removeEventListener("scroll", onScroll);
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+      resizes.current = null;
+    };
   }, [ref, mounted]);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && stuck.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const observer = resizes.current;
+    if (observer) {
+      observer.disconnect();
+      observer.observe(el);
+      for (const child of el.children) observer.observe(child);
+    }
+    if (stuck.current) el.scrollTop = el.scrollHeight;
   }, [ref, content]);
 }
 

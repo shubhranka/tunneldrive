@@ -15,7 +15,7 @@ const ESCAPE_RE = /\x1b\[([0-9;?]*)([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
 const CUBE_STEPS = [0, 95, 135, 175, 215, 255];
 
-function paletteColor(n: number): string | undefined {
+export function paletteColor(n: number): string | undefined {
   if (n < 0 || n > 255) return undefined;
   if (n < 16) return `var(--ansi-${n})`;
   if (n < 232) {

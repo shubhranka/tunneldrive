@@ -1,12 +1,13 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { formatDuration } from "../lib/format";
-import { normalizeOutput, plainOutput } from "../lib/output";
+import { plainOutput } from "../lib/output";
 import { useNow } from "../lib/useNow";
 import { useTerminal } from "../state/terminal";
+import { useBlockOutput } from "../terminal/blockScreen";
 import { suggestFix } from "../terminal/fix";
 import { runCommand, sendInput } from "../terminal/sessions";
 import type { Block as BlockData } from "../types";
-import { AnsiText } from "./AnsiText";
+import { AnsiSegments } from "./AnsiText";
 import styles from "./Block.module.css";
 import { StopIcon } from "./icons";
 import { SuggestedFix } from "./SuggestedFix";
@@ -48,7 +49,7 @@ export const Block = memo(function Block({ block, tabId, canRerun, selected }: P
   // Still running while the shell is busy; a block left open by a shell that exited isn't.
   const running = block.exitCode === null && block.startedAt !== undefined && !canRerun;
   const label = `Command block: ${block.command}${failed ? ", failed" : ""}`;
-  const output = useMemo(() => normalizeOutput(block.output), [block.output]);
+  const output = useBlockOutput(block);
 
   return (
     <section
@@ -99,10 +100,10 @@ export const Block = memo(function Block({ block, tabId, canRerun, selected }: P
         <Duration block={block} />
       </div>
       <div className={styles.command}>{block.command}</div>
-      {output && (
+      {output.length > 0 && (
         <pre className={styles.output}>
           {block.truncated && <div className={styles.muted}>… earlier output trimmed</div>}
-          <AnsiText text={output} />
+          <AnsiSegments segments={output} />
         </pre>
       )}
       {block.fix && <SuggestedFix tabId={tabId} block={block} fix={block.fix} canRun={canRerun} />}

@@ -171,6 +171,11 @@ export function resizeSession(tabId: string, cols: number, rows: number) {
   ptyResize(tabId, cols, rows).catch(report);
 }
 
+/** The shells' terminal size, which block output is laid out at. */
+export function terminalSize(): { cols: number; rows: number } {
+  return size;
+}
+
 /** Sets the size of the block area; applies to every shell not in full-screen mode. */
 export function setTerminalSize(cols: number, rows: number) {
   if (cols === size.cols && rows === size.rows) return;

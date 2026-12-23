@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from "react";
-import { parseAnsi, type AnsiStyle } from "../lib/ansi";
+import { parseAnsi, type AnsiSegment, type AnsiStyle } from "../lib/ansi";
 
 function toCss(style: AnsiStyle): CSSProperties | undefined {
   let { fg, bg } = style;
@@ -16,6 +16,10 @@ function toCss(style: AnsiStyle): CSSProperties | undefined {
 
 export function AnsiText({ text }: { text: string }) {
   const segments = useMemo(() => parseAnsi(text), [text]);
+  return <AnsiSegments segments={segments} />;
+}
+
+export function AnsiSegments({ segments }: { segments: AnsiSegment[] }) {
   return segments.map((seg, i) => {
     const css = toCss(seg.style);
     return css ? (
