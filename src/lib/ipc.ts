@@ -2,7 +2,9 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import type {
   AgentAction,
+  AiBlock,
   AiSettings,
+  Block,
   ContextChips,
   FileEdit,
   KeySource,
@@ -104,7 +106,11 @@ export function workflowDelete(id: string): Promise<void> {
   return invoke("workflow_delete", { id });
 }
 
-export type SavedTabs = { tabs: { title: string; cwd?: string }[]; active: number };
+/** `blocks`: the tab's finished commands and AI answers (missing in older saves). */
+export type SavedTabs = {
+  tabs: { title: string; cwd?: string; blocks?: (Block | AiBlock)[] }[];
+  active: number;
+};
 
 /** Null on first launch. Stored as given, so check the shape. */
 export function tabsLoad(): Promise<unknown> {
