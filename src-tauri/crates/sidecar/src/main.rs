@@ -111,6 +111,9 @@ args! {
     Settings { settings: AiSettings }
     ApiKey { provider: ProviderKind, key: Option<String> }
     HiddenValue { value: String }
+    Models { provider: ProviderKind, base_url: String }
+    Secrets { secrets: std::collections::HashMap<String, String> }
+    Accounts { accounts: Vec<String> }
     Channels { channels: Vec<u64> }
 }
 
@@ -243,6 +246,27 @@ fn call(ctx: &Ctx, cmd: &str, args: Value, channel: Option<u64>) -> Result<Optio
         "api_key_set" => {
             let a: ApiKey = parse(args)?;
             ctx.later(ai::api_key_set(a.provider, a.key))
+        }
+        // The host keeps secrets itself; from now on they stay in memory, off the keychain.
+        "secrets_use" => {
+            tunneldrive_core::secrets::use_memory(parse::<Secrets>(args)?.secrets);
+            now(Ok(()))
+        }
+        // A one-time copy of keys saved before the host kept its own.
+        "secrets_from_keychain" => {
+            let a: Accounts = parse(args)?;
+            ctx.later(async move {
+                tokio::task::spawn_blocking(move || {
+                    tunneldrive_core::secrets::from_keychain(&a.accounts)
+                })
+                .await
+                .map_err(|e| e.to_string())
+            })
+        }
+        "ai_models" => {
+            let a: Models = parse(args)?;
+            let core = core.clone();
+            ctx.later(async move { ai::ai_models(&core, a.provider, a.base_url).await })
         }
         "hidden_value_add" => {
             let a: HiddenValue = parse(args)?;

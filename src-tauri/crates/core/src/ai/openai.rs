@@ -7,12 +7,17 @@ use serde_json::{Value, json};
 
 pub struct OpenAi {
     pub base_url: String,
-    pub api_key: String,
+    /// Local servers often take no key.
+    pub api_key: Option<String>,
 }
 
 impl AiProvider for OpenAi {
     fn name(&self) -> &'static str {
-        "OpenAI"
+        if self.base_url.contains("api.openai.com") {
+            "OpenAI"
+        } else {
+            "OpenAI-compatible server"
+        }
     }
 
     fn request(&self, client: &Client, req: &ChatRequest) -> RequestBuilder {
@@ -22,10 +27,12 @@ impl AiProvider for OpenAi {
         if req.json {
             body["response_format"] = json!({ "type": "json_object" });
         }
-        client
-            .post(format!("{}/chat/completions", self.base_url))
-            .bearer_auth(&self.api_key)
-            .json(&body)
+        let builder = client.post(format!("{}/chat/completions", self.base_url));
+        match &self.api_key {
+            Some(key) => builder.bearer_auth(key),
+            None => builder,
+        }
+        .json(&body)
     }
 
     fn decoder(&self) -> Box<dyn Decoder> {

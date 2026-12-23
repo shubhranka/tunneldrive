@@ -12,7 +12,7 @@
 
 TunnelDrive is a desktop terminal that runs your real shell and splits each command into its own block. When a command fails, it suggests a fix as a diff you can apply with one click. You can ask questions in plain English, or hand a task to an agent that runs it step by step. The agent asks for approval before it runs a command or edits a file.
 
-It works with Claude, OpenAI or a local Ollama model. Secrets in your commands, their output and your files are replaced with placeholders before anything reaches the AI, and your API keys stay in the OS keychain. TunnelDrive also runs inside VS Code as a terminal.
+It works with Claude, OpenAI or any OpenAI-compatible server, or a local Ollama model. Secrets in your commands, their output and your files are replaced with placeholders before anything reaches the AI, and your API keys stay in the OS keychain. TunnelDrive also runs inside VS Code as a terminal.
 
 <p align="center">
   <img src=".github/assets/fix.png" alt="A failed test run with a suggested fix shown as a diff, ready to apply and rerun" width="100%" />
@@ -63,13 +63,13 @@ It knows common token formats, private keys, `API_KEY=…`-style values, and the
 
 ## AI providers
 
-| Provider | Fast model (completions) | Strong model (fixes, answers, agent) | Key                |
-| -------- | ------------------------ | ------------------------------------ | ------------------ |
-| Claude   | `claude-haiku-5-5`       | `claude-opus-5-5`                    | OS keychain        |
-| OpenAI   | `gpt-5-mini`             | `gpt-5`                              | OS keychain        |
-| Ollama   | `llama3.2`               | `llama3.2`                           | None, runs locally |
+| Provider             | Fast model (completions) | Strong model (fixes, answers, agent) | Key                                                   |
+| -------------------- | ------------------------ | ------------------------------------ | ----------------------------------------------------- |
+| Claude               | `claude-haiku-5-5`       | `claude-opus-5-5`                    | OS keychain                                           |
+| OpenAI or compatible | `gpt-5-mini`             | `gpt-5`                              | OS keychain; optional for servers other than OpenAI's |
+| Ollama               | `llama3.2`               | `llama3.2`                           | None, runs locally                                    |
 
-You can change the models and base URLs in **AI settings**: click _AI model_ in the sidebar or find it in the palette.
+**OpenAI or compatible** works with OpenAI and with any server that speaks the OpenAI Chat Completions API, such as OpenRouter, Groq, LM Studio or vLLM: set its base URL, including `/v1`. You can change the models and base URLs in **AI settings**: click _AI model_ in the sidebar or find it in the palette.
 
 ## Secrets stay on your machine
 
@@ -155,7 +155,7 @@ Rust backend
    ├─ pty           one shell per tab (portable-pty)
    ├─ shell scripts zsh / bash / fish hooks that emit OSC 133 marks + cwd
    ├─ parser        turns the byte stream into block start / output / end events
-   ├─ ai            Claude, OpenAI and Ollama behind one streaming trait
+   ├─ ai            Claude, OpenAI-compatible and Ollama behind one streaming trait
    ├─ redact        swaps secrets for placeholders on the way out, and back on the way in
    ├─ fix / agent   structured fixes and agent steps, checked before anything is written
    └─ store         SQLite for history, asks, workflows and tabs; keys in the OS keychain

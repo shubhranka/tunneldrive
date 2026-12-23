@@ -75,7 +75,7 @@ impl AiError {
     }
 }
 
-/// Picks the provider from settings. Fails when a hosted provider has no API key.
+/// Picks the provider from settings. Fails when a provider that needs an API key has none.
 pub fn provider(settings: &AiSettings) -> Result<Box<dyn AiProvider>, AiError> {
     let kind = settings.provider;
     let base_url = settings
@@ -86,7 +86,7 @@ pub fn provider(settings: &AiSettings) -> Result<Box<dyn AiProvider>, AiError> {
     let key = || {
         crate::secrets::get(kind).ok_or_else(|| {
             AiError::Failed(format!(
-                "Add your {} API key in Settings (the AI model button in the sidebar).",
+                "Add your {} API key in the AI settings.",
                 kind.label()
             ))
         })
@@ -98,7 +98,11 @@ pub fn provider(settings: &AiSettings) -> Result<Box<dyn AiProvider>, AiError> {
         }),
         ProviderKind::Openai => Box::new(openai::OpenAi {
             base_url,
-            api_key: key()?,
+            api_key: if settings.needs_key() {
+                Some(key()?)
+            } else {
+                crate::secrets::get(kind)
+            },
         }),
         ProviderKind::Ollama => Box::new(ollama::Ollama { base_url }),
     })

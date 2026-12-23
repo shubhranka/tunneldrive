@@ -11,6 +11,15 @@ import { Sidecar } from "./sidecar.ts";
 const QUICK_EXIT_MS = 10_000;
 /** Failed starts in a row before giving up until the user restarts it. */
 const MAX_QUICK_EXITS = 3;
+/**
+ * The backend's secrets, kept in VS Code's secret storage rather than the
+ * keychain: on macOS each keychain read by the unsigned backend can ask for
+ * the login password, while VS Code holds its own storage without asking.
+ */
+const SECRETS = ["claude", "openai", "hidden-values"] as const;
+export type SecretAccount = (typeof SECRETS)[number];
+/** Set once secrets saved in the keychain by earlier versions have been copied. */
+const KEYCHAIN_COPIED = "keychainCopied";
 
 export class Backend implements vscode.Disposable {
   private readonly context: vscode.ExtensionContext;
@@ -30,7 +39,9 @@ export class Backend implements vscode.Disposable {
 
   /** The running sidecar, started on first use and again after it dies. */
   get(): Promise<Sidecar> {
-    if (this.current?.running) return this.current.ready.then(() => this.current!);
+    // While starting, wait until its secrets are in.
+    if (this.current?.running && !this.starting)
+      return this.current.ready.then(() => this.current!);
     this.starting ??= this.start().finally(() => (this.starting = undefined));
     return this.starting;
   }
@@ -80,7 +91,48 @@ export class Backend implements vscode.Disposable {
     this.current = sidecar;
     const ready = await sidecar.ready;
     this.output.info(`backend ${ready.version} ready (${command})`);
+    await sidecar.call("secrets_use", { secrets: await this.loadSecrets(sidecar) });
     return sidecar;
+  }
+
+  /**
+   * The secrets from VS Code's storage. The first time, those saved in the
+   * keychain by earlier versions are copied over, so they keep working and
+   * the keychain isn't asked again.
+   */
+  private async loadSecrets(sidecar: Sidecar): Promise<Record<string, string>> {
+    const secrets: Record<string, string> = {};
+    for (const account of SECRETS) {
+      const value = await this.context.secrets.get(account);
+      if (value) secrets[account] = value;
+    }
+    if (this.context.globalState.get(KEYCHAIN_COPIED)) return secrets;
+    const accounts = SECRETS.filter((account) => !secrets[account]);
+    try {
+      const found = await sidecar.call<Record<string, string>>("secrets_from_keychain", {
+        accounts,
+      });
+      for (const [account, value] of Object.entries(found)) {
+        await this.context.secrets.store(account, value);
+        secrets[account] = value;
+      }
+      this.output.info(`copied ${Object.keys(found).length} secrets from the keychain`);
+    } catch (error) {
+      this.output.warn(`couldn't copy secrets from the keychain: ${error}`);
+    }
+    await this.context.globalState.update(KEYCHAIN_COPIED, true);
+    return secrets;
+  }
+
+  /** Reads a secret the backend was given. */
+  async secret(account: SecretAccount): Promise<string | undefined> {
+    return this.context.secrets.get(account);
+  }
+
+  /** Keeps a secret the backend just stored, or forgets it, so it's there after a restart. */
+  async keepSecret(account: SecretAccount, value: string | undefined): Promise<void> {
+    if (value) await this.context.secrets.store(account, value);
+    else await this.context.secrets.delete(account);
   }
 
   private async findBinary(): Promise<string> {

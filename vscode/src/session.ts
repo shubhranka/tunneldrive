@@ -63,6 +63,8 @@ export type SessionHost = {
   /** The AI settings, as last loaded. */
   settings(): SettingsView | undefined;
   write(data: string): void;
+  /** Offers to set up the AI, when asked to use it before it's ready. */
+  setUpAi?(): void;
   /** Closes the terminal. */
   close(): void;
   /** Where the shell starts; the home folder when unset. */
@@ -567,7 +569,10 @@ export class TerminalSession {
   private startAsk(question: string): void {
     const view = this.host.settings();
     if (!aiUsable(view)) {
-      this.host.write(note("No API key yet. Run “TunnelDrive: AI Settings” to add one."));
+      this.host.write(
+        note("The AI isn't set up yet. Run “TunnelDrive: AI Settings” to choose one."),
+      );
+      this.host.setUpAi?.();
       return this.draw();
     }
     const last = this.blocks.at(-1);
@@ -638,7 +643,10 @@ export class TerminalSession {
   /** `?? task`: the strong model works one step at a time, each step approved with Enter. */
   private startAgent(task: string): void {
     if (!aiUsable(this.host.settings())) {
-      this.host.write(note("No API key yet. Run “TunnelDrive: AI Settings” to add one."));
+      this.host.write(
+        note("The AI isn't set up yet. Run “TunnelDrive: AI Settings” to choose one."),
+      );
+      this.host.setUpAi?.();
       return this.draw();
     }
     let attached: Block | undefined;

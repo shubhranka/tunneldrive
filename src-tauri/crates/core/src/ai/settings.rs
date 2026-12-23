@@ -16,7 +16,7 @@ impl ProviderKind {
     pub fn label(self) -> &'static str {
         match self {
             ProviderKind::Claude => "Claude",
-            ProviderKind::Openai => "OpenAI",
+            ProviderKind::Openai => "OpenAI or compatible",
             ProviderKind::Ollama => "Ollama",
         }
     }
@@ -93,6 +93,16 @@ impl AiSettings {
         }
     }
 
+    /// Whether the chosen provider can't answer without an API key: Claude and
+    /// OpenAI's own servers need one; local OpenAI-compatible servers often don't.
+    pub fn needs_key(&self) -> bool {
+        match self.provider {
+            ProviderKind::Claude => true,
+            ProviderKind::Openai => self.openai.base_url.contains("api.openai.com"),
+            ProviderKind::Ollama => false,
+        }
+    }
+
     /// Reads stored settings, falling back to defaults for anything missing or unreadable.
     pub fn from_json(json: Option<&str>) -> Self {
         json.and_then(|j| serde_json::from_str(j).ok())
@@ -114,5 +124,17 @@ mod tests {
             AiSettings::from_json(Some("not json")),
             AiSettings::default()
         );
+    }
+
+    #[test]
+    fn compatible_servers_may_go_without_a_key() {
+        let mut s = AiSettings::default();
+        assert!(s.needs_key());
+        s.provider = ProviderKind::Openai;
+        assert!(s.needs_key());
+        s.openai.base_url = "http://localhost:1234/v1".into();
+        assert!(!s.needs_key());
+        s.provider = ProviderKind::Ollama;
+        assert!(!s.needs_key());
     }
 }

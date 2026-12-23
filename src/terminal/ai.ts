@@ -157,12 +157,18 @@ export function loadSaved() {
   refreshSettings();
 }
 
-/** Whether the chosen provider can answer: it has an API key, or needs none (Ollama). */
+/**
+ * Whether the chosen provider can answer: it has an API key, or needs none
+ * (Ollama, and OpenAI-compatible servers other than OpenAI's own, which often don't).
+ */
 export function aiUsable(): boolean {
   const { ai } = useTerminal.getState();
   if (!ai) return false;
   const { provider } = ai.settings;
-  return provider === "ollama" || !!ai.keys[provider];
+  const needsKey =
+    provider === "claude" ||
+    (provider === "openai" && ai.settings.openai.baseUrl.includes("api.openai.com"));
+  return !needsKey || !!ai.keys[provider];
 }
 
 export function refreshSettings() {

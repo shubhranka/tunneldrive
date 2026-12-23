@@ -304,11 +304,22 @@ test("? with nothing else asks about the last command", async (t) => {
   assert.equal(request.contextLabel, "make");
 });
 
-test("asks for a key instead of calling the AI without one", async (t) => {
+test("asks for set-up instead of calling the AI without a key", async (t) => {
   const { sidecar, session, screen } = await start(t, { ...SETTINGS, keys: {} });
   session.handleInput("? hi\r");
   assert.equal(sidecar.sent("ai_ask").length, 0);
-  assert.match(screen(), /No API key yet\. Run “TunnelDrive: AI Settings”/);
+  assert.match(screen(), /The AI isn't set up yet\. Run “TunnelDrive: AI Settings”/);
+});
+
+test("calls an OpenAI-compatible server that needs no key", async (t) => {
+  const settings = {
+    ...SETTINGS.settings,
+    provider: "openai" as const,
+    openai: { baseUrl: "http://localhost:1234/v1", fastModel: "m", strongModel: "m" },
+  };
+  const { sidecar, session } = await start(t, { ...SETTINGS, settings, keys: {} });
+  session.handleInput("? hi\r");
+  assert.equal(sidecar.sent("ai_ask").length, 1);
 });
 
 test("closes when the shell exits", async (t) => {

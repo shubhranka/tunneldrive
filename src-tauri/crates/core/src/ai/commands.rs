@@ -616,6 +616,66 @@ pub fn ai_settings_set(core: &Core, settings: AiSettings) -> Result<(), String> 
         .map_err(|e| e.to_string())
 }
 
+/// The models a server offers, so they can be picked instead of typed. `base_url`
+/// is the address being set up, which may not be saved yet.
+pub async fn ai_models(
+    core: &Core,
+    provider: ProviderKind,
+    base_url: String,
+) -> Result<Vec<String>, String> {
+    let base = base_url.trim().trim_end_matches('/').to_string();
+    // Keychain reads can block on a system prompt.
+    let key = spawn_blocking(move || secrets::get(provider))
+        .await
+        .map_err(|e| e.to_string())?;
+    let client = &core.ai.client;
+    let request = match provider {
+        ProviderKind::Claude => client
+            .get(format!("{base}/v1/models?limit=1000"))
+            .header("x-api-key", key.unwrap_or_default())
+            .header("anthropic-version", super::claude::API_VERSION),
+        ProviderKind::Openai => {
+            let request = client.get(format!("{base}/models"));
+            match key {
+                Some(key) => request.bearer_auth(key),
+                None => request,
+            }
+        }
+        ProviderKind::Ollama => client.get(format!("{base}/api/tags")),
+    };
+    let response = request
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach {base}: {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("{base} answered {status} when asked for its models"));
+    }
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| format!("{base} sent a model list TunnelDrive can't read: {e}"))?;
+    Ok(model_ids(provider, &body))
+}
+
+/// Ollama lists `models[].name`; Claude and OpenAI-style servers list `data[].id`.
+fn model_ids(provider: ProviderKind, body: &serde_json::Value) -> Vec<String> {
+    let (list, field) = match provider {
+        ProviderKind::Ollama => ("models", "name"),
+        _ => ("data", "id"),
+    };
+    let mut ids: Vec<String> = body[list]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m[field].as_str().map(String::from))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
 pub async fn api_key_set(provider: ProviderKind, key: Option<String>) -> Result<(), String> {
     spawn_blocking(move || match key.filter(|k| !k.trim().is_empty()) {
         Some(key) => secrets::set(provider, &key),
@@ -663,6 +723,17 @@ pub async fn hidden_values_clear(core: &Core) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_model_lists() {
+        use super::{ProviderKind, model_ids};
+        use serde_json::json;
+        let openai = json!({ "data": [{ "id": "b" }, { "id": "a" }, { "object": "model" }] });
+        assert_eq!(model_ids(ProviderKind::Openai, &openai), ["a", "b"]);
+        let ollama = json!({ "models": [{ "name": "llama3.2:latest" }] });
+        assert_eq!(model_ids(ProviderKind::Ollama, &ollama), ["llama3.2:latest"]);
+        assert!(model_ids(ProviderKind::Claude, &json!({})).is_empty());
+    }
+
     use super::*;
 
     /// A fix for a file holding a secret: the model only sees the placeholder,

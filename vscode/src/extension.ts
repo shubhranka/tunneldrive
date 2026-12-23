@@ -3,23 +3,45 @@
 
 import * as vscode from "vscode";
 import { Backend } from "./backend.ts";
+import { aiUsable } from "./protocol.ts";
 import { Settings } from "./settings.ts";
 import { PROFILE_ID, Terminals, startFolder } from "./terminal.ts";
+
+const SETUP_OFFERED = "aiSetupOffered";
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("TunnelDrive", { log: true });
   const backend = new Backend(context, output);
   const settings = new Settings(backend);
-  const terminals = new Terminals(backend, () => settings.view);
 
   const fail = async (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
     output.error(message);
     if ((await vscode.window.showErrorMessage(message, "Show Log")) === "Show Log") output.show();
   };
+  const offerSetUp = async (message: string) => {
+    if ((await vscode.window.showInformationMessage(message, "Set Up AI")) === "Set Up AI") {
+      await settings.edit().catch(fail);
+    }
+  };
+  const terminals = new Terminals(
+    backend,
+    () => settings.view,
+    () => void offerSetUp("TunnelDrive's AI isn't set up yet."),
+  );
   const newTerminal = (cwd?: string) => {
     // Settings decide whether a terminal may contact the AI; load them alongside.
-    settings.refresh().catch(fail);
+    settings
+      .refresh()
+      .then((view) => {
+        // Offered once; after that the command, or asking the AI, brings it back.
+        if (aiUsable(view) || context.globalState.get(SETUP_OFFERED)) return;
+        void context.globalState.update(SETUP_OFFERED, true);
+        void offerSetUp(
+          "Set up TunnelDrive's AI for fixes, answers and completions: Claude, OpenAI or a compatible server, or Ollama.",
+        );
+      })
+      .catch(fail);
     return terminals.options(cwd);
   };
 

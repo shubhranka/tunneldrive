@@ -50,8 +50,9 @@ export type AiSettings = {
 
 export type SettingsView = {
   settings: AiSettings;
+  /** `keychain`: stored by TunnelDrive (in the extension, in VS Code's secret storage). */
   keys: Partial<Record<ProviderKind, "keychain" | "env" | null>>;
-  /** How many exact values are hidden from the AI; the values stay in the keychain. */
+  /** How many exact values are hidden from the AI; the values stay in secret storage. */
   hiddenValues: number;
 };
 
@@ -70,11 +71,19 @@ export type FixEvent =
 export type SuggestEvent =
   { type: "done"; suggestion: string | null } | { type: "error"; message: string };
 
-/** Whether the chosen provider can be used: Ollama needs no key. */
+/**
+ * Whether the chosen provider can't answer without an API key: Claude and
+ * OpenAI's own servers need one; local OpenAI-compatible servers often don't.
+ */
+export function needsKey(settings: AiSettings): boolean {
+  if (settings.provider === "claude") return true;
+  return settings.provider === "openai" && settings.openai.baseUrl.includes("api.openai.com");
+}
+
+/** Whether the chosen provider can be used: it has an API key, or needs none. */
 export function aiUsable(view: SettingsView | undefined): boolean {
   if (!view) return false;
-  const { provider } = view.settings;
-  return provider === "ollama" || !!view.keys[provider];
+  return !needsKey(view.settings) || !!view.keys[view.settings.provider];
 }
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };

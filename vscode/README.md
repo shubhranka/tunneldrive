@@ -29,13 +29,15 @@ While a command runs, your keys go straight to the shell, so interactive program
 
 ## Setting up the AI
 
-Run **TunnelDrive: AI Settings** to choose a provider and enter an API key:
+The first time you open a TunnelDrive terminal, a notification offers to set up the AI; **TunnelDrive: AI Settings** does the same at any time. Pick a provider and TunnelDrive asks only for what it needs:
 
-- **Claude** (the default) or **OpenAI** need an API key. It's stored in your system keychain.
-- **OpenAI** also works with any server that speaks the OpenAI Chat Completions API: set **Server address** to its base URL, including `/v1`, and the model names to the ones it lists.
-- **Ollama** needs no key.
+- **Claude** (the default): your API key.
+- **OpenAI or compatible**: the server, either one of OpenAI, OpenRouter, Groq, LM Studio and vLLM or any other address with the OpenAI Chat Completions API, then its API key, which you can leave empty for local servers that don't use one.
+- **Ollama**: nothing; it runs locally.
 
-The same screen sets the models, and turns off completions, automatic fix suggestions, or all AI contact unless you ask.
+Models are picked from the list the server offers, so you don't have to type their ids. API keys are kept in VS Code's secret storage, so macOS doesn't ask for your password to use them. Keys saved in the keychain by earlier versions are copied over the first time, so macOS may ask once more; new keys aren't shared with the TunnelDrive app.
+
+After that, **TunnelDrive: AI Settings** changes the provider, server, key and models, and turns off completions, automatic fix suggestions, or all AI contact unless you ask.
 
 Nothing is sent to the AI unless one of these features is on or you ask a question. What's sent: the current folder, the git branch, and your last few commands with the end of their output.
 
@@ -55,7 +57,7 @@ For anything else, use **TunnelDrive: AI Settings**:
 
 - **Commands with secrets** takes your own tools' commands, written as you'd type them with `{secret}` where the secret goes, such as `mytool login -k {secret}`, `acme --pin={secret}` or `MYAPP_PIN={secret}`. Use `*` for anything else, as in `backup-cli -u *:{secret}`.
 - **Patterns to hide** takes regular expressions.
-- **Values to hide** takes exact secrets, which are kept in the system keychain.
+- **Values to hide** takes exact secrets, which are kept in VS Code's secret storage.
   Detection works by pattern, so a secret with no label and no familiar format can still get through unless you add it.
 
 ## Requirements

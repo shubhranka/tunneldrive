@@ -12,12 +12,14 @@ export const PROFILE_ID = "tunneldrive.terminal";
 export class Terminals implements vscode.Disposable {
   private readonly backend: Backend;
   private readonly settings: () => SettingsView | undefined;
+  private readonly setUpAi: () => void;
   private readonly sessions = new Map<vscode.Pseudoterminal, TerminalSession>();
   private readonly subscription: vscode.Disposable;
 
-  constructor(backend: Backend, settings: () => SettingsView | undefined) {
+  constructor(backend: Backend, settings: () => SettingsView | undefined, setUpAi: () => void) {
     this.backend = backend;
     this.settings = settings;
+    this.setUpAi = setUpAi;
     this.subscription = backend.onDidStop(() => {
       for (const session of this.sessions.values()) session.backendStopped();
     });
@@ -31,6 +33,7 @@ export class Terminals implements vscode.Disposable {
       sidecar: () => this.backend.get(),
       settings: this.settings,
       write: (data) => write.fire(data),
+      setUpAi: this.setUpAi,
       close: () => close.fire(),
       cwd,
     });

@@ -5,7 +5,7 @@ use super::{AiProvider, ChatRequest, Chunk, Decoder};
 use reqwest::{Client, RequestBuilder};
 use serde_json::{Value, json};
 
-const API_VERSION: &str = "2026-10-21";
+pub(super) const API_VERSION: &str = "2026-10-21";
 /// Streaming, so a generous cap doesn't risk HTTP timeouts.
 const MAX_TOKENS: u32 = 64000;
 /// Models that accept server-side refusal fallbacks (`fallbacks: "default"`).
