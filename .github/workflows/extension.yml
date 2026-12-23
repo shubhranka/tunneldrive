@@ -1,0 +1,49 @@
+# Publishes the VS Code extension to the Marketplace and Open VSX once a
+# release is published, from the .vsix files release.yml attached to it.
+# Open VSX uses trusted publishing: register this repository and
+# `extension.yml` under the extension's Trusted Publishers on open-vsx.org.
+# The Marketplace takes a VSCE_PAT secret (a token with Marketplace > Manage),
+# or trusted publishing when there's no such secret.
+name: Extension
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v0.1.2
+        required: true
+
+permissions:
+  contents: read
+  # The OIDC token that trusted publishing exchanges for a short-lived one.
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download the .vsix files
+        run: |
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern '*.vsix'
+          ls *.vsix
+
+      - name: VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          auth=()
+          [ -z "$VSCE_PAT" ] && auth=(--oidc)
+          npx --yes @vscode/vsce@4.1.1 publish "${auth[@]}" --skip-duplicate --packagePath *.vsix
+
+      - name: Open VSX
+        if: ${{ !cancelled() }}
+        run: npx --yes ovsx@1.5.0 publish --skip-duplicate --packagePath *.vsix
