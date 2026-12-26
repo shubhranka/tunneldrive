@@ -47,6 +47,8 @@ export type Block = {
   exitCode: number | null;
   startedAt?: number;
   durationMs?: number;
+  /** Still running well after Stop was pressed, so Stop becomes Force stop. */
+  stuck?: boolean;
   fix?: FixState;
   /** Set when the command was run from an AI answer: "<ai block id>:<segment index>". */
   source?: string;

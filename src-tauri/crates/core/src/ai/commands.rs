@@ -650,7 +650,9 @@ pub async fn ai_models(
         .map_err(|e| format!("Couldn't reach {base}: {e}"))?;
     let status = response.status();
     if !status.is_success() {
-        return Err(format!("{base} answered {status} when asked for its models"));
+        return Err(format!(
+            "{base} answered {status} when asked for its models"
+        ));
     }
     let body: serde_json::Value = response
         .json()
@@ -730,7 +732,10 @@ mod tests {
         let openai = json!({ "data": [{ "id": "b" }, { "id": "a" }, { "object": "model" }] });
         assert_eq!(model_ids(ProviderKind::Openai, &openai), ["a", "b"]);
         let ollama = json!({ "models": [{ "name": "llama3.2:latest" }] });
-        assert_eq!(model_ids(ProviderKind::Ollama, &ollama), ["llama3.2:latest"]);
+        assert_eq!(
+            model_ids(ProviderKind::Ollama, &ollama),
+            ["llama3.2:latest"]
+        );
         assert!(model_ids(ProviderKind::Claude, &json!({})).is_empty());
     }
 

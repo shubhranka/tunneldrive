@@ -50,6 +50,7 @@ struct Session {
     writer: Mutex<Box<dyn Write + Send>>,
     master: Mutex<Box<dyn MasterPty + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    shell_pid: Option<u32>,
     /// The shell's PATH, reported at each prompt; used to run context tools.
     shell_path: Mutex<Option<String>>,
 }
@@ -131,6 +132,7 @@ pub fn pty_spawn(
     let session = Arc::new(Session {
         writer: Mutex::new(pair.master.take_writer().map_err(err)?),
         killer: Mutex::new(child.clone_killer()),
+        shell_pid: child.process_id(),
         master: Mutex::new(pair.master),
         shell_path: Mutex::default(),
     });
@@ -223,6 +225,73 @@ pub fn pty_kill(state: &PtyManager, session_id: String) -> Result<(), String> {
     killer.kill().map_err(err)
 }
 
+/// How long a program gets to exit after SIGTERM before it is killed.
+#[cfg(unix)]
+const TERMINATE_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+#[cfg(unix)]
+impl Session {
+    /// The process group of the running command; None while the shell itself has
+    /// the terminal (at its prompt, or running a builtin).
+    fn foreground(&self) -> Option<libc::pid_t> {
+        let group = self.master.lock().unwrap().process_group_leader()?;
+        (group > 0 && Some(group as u32) != self.shell_pid).then_some(group)
+    }
+
+    /// Whether the running program reads keys itself, rather than whole lines.
+    fn reads_keys(&self) -> bool {
+        let Some(fd) = self.master.lock().unwrap().as_raw_fd() else {
+            return false;
+        };
+        let mut modes = std::mem::MaybeUninit::<libc::termios>::uninit();
+        // SAFETY: `fd` belongs to `self.master`, and `modes` is only read once filled in.
+        unsafe {
+            libc::tcgetattr(fd, modes.as_mut_ptr()) == 0
+                && modes.assume_init().c_lflag & libc::ICANON == 0
+        }
+    }
+}
+
+/// Sends Ctrl-D to a shell in a container, an ssh session or a REPL, which take
+/// Ctrl-C as "clear the line". Does nothing for other programs: one that is still
+/// shutting down would leave the Ctrl-D for the user's own shell, and close it.
+pub fn pty_end_input(state: &PtyManager, session_id: String) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        let session = state.get(&session_id)?;
+        if session.foreground().is_none() || !session.reads_keys() {
+            return Ok(());
+        }
+    }
+    pty_write(state, session_id, "\x04".into())
+}
+
+/// Ends the running command, but not the shell: SIGTERM, then SIGKILL if it's
+/// still there after a moment.
+#[cfg(unix)]
+pub fn pty_terminate(state: &PtyManager, session_id: String) -> Result<(), String> {
+    let session = state.get(&session_id)?;
+    let Some(group) = session.foreground() else {
+        return Ok(());
+    };
+    // SAFETY: plain system calls. The group is signalled only while it has the terminal.
+    if unsafe { libc::killpg(group, libc::SIGTERM) } != 0 {
+        return Err(err(std::io::Error::last_os_error()));
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(TERMINATE_GRACE);
+        if session.foreground() == Some(group) {
+            unsafe { libc::killpg(group, libc::SIGKILL) };
+        }
+    });
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub fn pty_terminate(_: &PtyManager, _: String) -> Result<(), String> {
+    Err("not supported on this system".into())
+}
+
 pub async fn shell_context(
     state: &PtyManager,
     session_id: String,
@@ -232,4 +301,97 @@ pub async fn shell_context(
     tokio::task::spawn_blocking(move || context::gather(&cwd, path_env.as_deref()))
         .await
         .map_err(err)
+}
+
+#[cfg(all(test, unix))]
+mod live_tests {
+    use super::*;
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::Duration;
+
+    /// Starts the user's shell and runs `command` until it prints "ready".
+    fn start(name: &str, command: &str) -> (PtyManager, String, Receiver<Vec<PtyEvent>>) {
+        let dir = std::env::temp_dir().join(format!("td-pty-test-{}-{name}", std::process::id()));
+        shell_integration::install(&dir).unwrap();
+        let manager = PtyManager::new(dir);
+        let (tx, rx) = channel();
+        let id = name.to_string();
+        pty_spawn(&manager, id.clone(), 80, 24, None, move |e| {
+            tx.send(e).is_ok()
+        })
+        .unwrap();
+        wait(&rx, |e| matches!(e, PtyEvent::Prompt { .. }));
+        pty_write(&manager, id.clone(), format!("{command}\r")).unwrap();
+        wait(
+            &rx,
+            |e| matches!(e, PtyEvent::Output { data } if data.contains("ready")),
+        );
+        (manager, id, rx)
+    }
+
+    fn wait(rx: &Receiver<Vec<PtyEvent>>, want: impl Fn(&PtyEvent) -> bool) {
+        loop {
+            let batch = rx.recv_timeout(Duration::from_secs(10)).expect("timed out");
+            if batch.iter().any(&want) {
+                return;
+            }
+        }
+    }
+
+    fn ends(rx: &Receiver<Vec<PtyEvent>>) -> bool {
+        while let Ok(batch) = rx.recv_timeout(Duration::from_secs(1)) {
+            if batch
+                .iter()
+                .any(|e| matches!(e, PtyEvent::CommandEnd { .. }))
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn finish(manager: PtyManager) {
+        manager.kill_all();
+        std::fs::remove_dir_all(&manager.integration_dir).ok();
+    }
+
+    #[test]
+    #[ignore = "spawns real shells; run with --ignored"]
+    fn end_input_leaves_a_nested_shell() {
+        let (m, id, rx) = start("nested", "PS1='ready> ' bash --norc --noprofile -i");
+        pty_write(&m, id.clone(), "\x03".into()).unwrap();
+        assert!(!ends(&rx), "Ctrl-C alone should not end it");
+        pty_end_input(&m, id.clone()).unwrap();
+        assert!(ends(&rx));
+        // The user's own shell is still there, and a late call leaves it alone.
+        std::thread::sleep(Duration::from_millis(200));
+        pty_end_input(&m, id.clone()).unwrap();
+        pty_terminate(&m, id.clone()).unwrap();
+        pty_write(&m, id, "echo alive\r".into()).unwrap();
+        wait(
+            &rx,
+            |e| matches!(e, PtyEvent::Output { data } if data.contains("alive")),
+        );
+        finish(m);
+    }
+
+    #[test]
+    #[ignore = "spawns real shells; run with --ignored"]
+    fn terminate_ends_a_program_that_ignores_signals() {
+        let (m, id, rx) = start(
+            "stubborn",
+            "sh -c 'trap \"\" INT TERM; echo ready; while :; do sleep 1; done'",
+        );
+        pty_write(&m, id.clone(), "\x03".into()).unwrap();
+        pty_end_input(&m, id.clone()).unwrap();
+        assert!(!ends(&rx));
+        pty_terminate(&m, id.clone()).unwrap();
+        wait(&rx, |e| matches!(e, PtyEvent::CommandEnd { .. }));
+        pty_write(&m, id, "echo alive\r".into()).unwrap();
+        wait(
+            &rx,
+            |e| matches!(e, PtyEvent::Output { data } if data.contains("alive")),
+        );
+        finish(m);
+    }
 }

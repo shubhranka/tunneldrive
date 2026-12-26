@@ -51,6 +51,16 @@ export function ptyKill(sessionId: string): Promise<void> {
   return invoke("pty_kill", { sessionId });
 }
 
+/** Sends Ctrl-D if the running program reads keys itself (a shell in a container, ssh, a REPL). */
+export function ptyEndInput(sessionId: string): Promise<void> {
+  return invoke("pty_end_input", { sessionId });
+}
+
+/** Ends the running command but not the shell: SIGTERM, then SIGKILL. */
+export function ptyTerminate(sessionId: string): Promise<void> {
+  return invoke("pty_terminate", { sessionId });
+}
+
 export function shellContext(sessionId: string, cwd: string): Promise<ContextChips> {
   return invoke("shell_context", { sessionId, cwd });
 }
@@ -60,6 +70,18 @@ export type Completion = { input: string; matches: string[] };
 
 export function pathComplete(input: string, cwd: string): Promise<Completion | null> {
   return invoke("path_complete", { input, cwd });
+}
+
+// --- Updates ------------------------------------------------------------------
+
+/** Downloads a newer version if there is one; resolves to its number. */
+export function updateFetch(): Promise<string | null> {
+  return invoke("update_fetch");
+}
+
+/** Restarts into the downloaded version. */
+export function updateRestart(): Promise<void> {
+  return invoke("update_restart");
 }
 
 // --- History and saved answers ---------------------------------------------

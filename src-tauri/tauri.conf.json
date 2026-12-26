@@ -25,6 +25,15 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlFODlGQkUyOEY0Q0MwRUEKUldUcXdFeVA0dnVKbm9aQldTb2lwd3pzOEx4N1AvTWNwVlZRQVVxMGRITktBR0hDZWpCWTU1eUgK",
+      "endpoints": [
+        "https://github.com/shubhranka/tunneldrive/releases/latest/download/latest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

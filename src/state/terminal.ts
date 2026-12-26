@@ -47,6 +47,8 @@ type TerminalState = {
   selectedBlocks: string[];
   /** Agent tasks by id (terminal/agent.ts). */
   agentRuns: Record<string, AgentRun>;
+  /** Version that is downloaded and starts with the next launch (terminal/update.ts). */
+  update: string | null;
 
   setActiveTab: (id: string) => void;
   /** Opens a tab starting in `startCwd`, by default the active tab's directory. */
@@ -113,6 +115,7 @@ export const useTerminal = create<TerminalState>((set) => ({
   workflowToRun: null,
   selectedBlocks: [],
   agentRuns: {},
+  update: null,
 
   setActiveTab: (id) =>
     set((s) =>

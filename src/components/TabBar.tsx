@@ -4,6 +4,7 @@ import { closeSession } from "../terminal/sessions";
 import type { Tab } from "../types";
 import { CloseIcon, LogoMark, PlusIcon } from "./icons";
 import styles from "./TabBar.module.css";
+import { UpdateButton } from "./UpdateButton";
 
 /** Edits a tab's title in place. Clearing it labels the tab after its directory again. */
 function TitleEditor({ tab }: { tab: Tab }) {
@@ -112,6 +113,7 @@ export function TabBar() {
         <PlusIcon />
       </button>
       <div className={styles.spacer} />
+      <UpdateButton />
       <button className={styles.palette} onClick={() => setPaletteOpen(true)}>
         Command palette <kbd className={styles.kbd}>⌘K</kbd>
       </button>

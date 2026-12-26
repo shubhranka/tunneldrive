@@ -80,6 +80,19 @@ describe("App (design mock)", () => {
     expect(within(block).queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
   });
 
+  it("offers a restart when an update is downloaded, and asks first if a command runs", () => {
+    render(<App />);
+    expect(screen.queryByRole("button", { name: /Restart/ })).not.toBeInTheDocument();
+    act(() => {
+      useTerminal.setState({ update: "9.9.9" });
+      useTerminal.getState().updateTab("t1", (t) => ({ ...t, status: "running" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Restart to update to 9.9.9" }));
+    expect(
+      screen.getByRole("button", { name: "This ends running commands. Restart?" }),
+    ).toBeInTheDocument();
+  });
+
   it("switches and adds tabs", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("tab", { name: "scratch" }));

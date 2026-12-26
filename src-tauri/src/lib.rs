@@ -1,5 +1,7 @@
 //! The desktop app: Tauri commands over the shared backend in `tunneldrive-core`.
 
+mod update;
+
 use tauri::Manager;
 use tauri::ipc::{Channel, IpcResponse};
 use tauri::{AppHandle, State};
@@ -47,6 +49,16 @@ fn pty_resize(core: State<Core>, session_id: String, cols: u16, rows: u16) -> Re
 #[tauri::command]
 fn pty_kill(core: State<Core>, session_id: String) -> Res<()> {
     pty::pty_kill(&core.pty, session_id)
+}
+
+#[tauri::command]
+fn pty_end_input(core: State<Core>, session_id: String) -> Res<()> {
+    pty::pty_end_input(&core.pty, session_id)
+}
+
+#[tauri::command]
+fn pty_terminate(core: State<Core>, session_id: String) -> Res<()> {
+    pty::pty_terminate(&core.pty, session_id)
 }
 
 #[tauri::command]
@@ -190,6 +202,8 @@ fn open(app: &AppHandle) -> Result<Core, Box<dyn std::error::Error>> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Waiting::default())
         .setup(|app| {
             app.manage(open(app.handle())?);
             Ok(())
@@ -199,6 +213,8 @@ pub fn run() {
             pty_write,
             pty_resize,
             pty_kill,
+            pty_end_input,
+            pty_terminate,
             shell_context,
             path_complete,
             history_load,
@@ -224,6 +240,8 @@ pub fn run() {
             api_key_set,
             hidden_value_add,
             hidden_values_clear,
+            update::update_fetch,
+            update::update_restart,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -120,6 +120,16 @@
   gap: 8px;
 }
 
+.update {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+}
+
 .kbd {
   font-family: var(--font-mono);
   color: var(--text-muted);

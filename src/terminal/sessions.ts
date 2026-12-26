@@ -2,9 +2,11 @@
 import {
   historyAdd,
   inTauri,
+  ptyEndInput,
   ptyKill,
   ptyResize,
   ptySpawn,
+  ptyTerminate,
   ptyWrite,
   shellContext,
   type PtyEvent,
@@ -149,6 +151,45 @@ export function closeSession(tabId: string) {
 export function sendInput(tabId: string, data: string) {
   if (!inTauri()) return;
   ptyWrite(tabId, data).catch(report);
+}
+
+/** How long a command gets to react to Ctrl-C, and then to Ctrl-D. */
+const STOP_STEP_MS = 1000;
+const stopping = new Set<string>();
+
+/**
+ * Stops the running command: Ctrl-C, then Ctrl-D if it's a shell or REPL that
+ * only cleared its line. If neither works the block is marked stuck, and
+ * stopping it again kills the program.
+ */
+export function stopCommand(tabId: string, blockId: string) {
+  const running = () => {
+    const tab = getTab(tabId);
+    const block = tab && lastCommand(tab);
+    return tab?.status === "running" && block?.id === blockId ? block : undefined;
+  };
+  const block = running();
+  if (!block || !inTauri()) return;
+  if (block.stuck) {
+    ptyTerminate(tabId).catch(report);
+    return;
+  }
+  sendInput(tabId, "\x03");
+  if (stopping.has(blockId)) return;
+  stopping.add(blockId);
+  setTimeout(() => {
+    if (running()) ptyEndInput(tabId).catch(report);
+    setTimeout(() => {
+      stopping.delete(blockId);
+      if (!running()) return;
+      updateTab(tabId, (t) => ({
+        ...t,
+        blocks: t.blocks.map((b) =>
+          b.kind === "command" && b.id === blockId ? { ...b, stuck: true } : b,
+        ),
+      }));
+    }, STOP_STEP_MS);
+  }, STOP_STEP_MS);
 }
 
 /** Runs a command at the prompt. `source` tags the block it creates (see Block.source). */

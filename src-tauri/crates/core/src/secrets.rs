@@ -40,7 +40,9 @@ pub fn use_memory(secrets: HashMap<String, String>) {
     let mut store = STORE.lock().unwrap();
     store.memory_only = true;
     for (account, value) in secrets {
-        store.cache.insert(account, Some(value).filter(|v| !v.is_empty()));
+        store
+            .cache
+            .insert(account, Some(value).filter(|v| !v.is_empty()));
     }
 }
 

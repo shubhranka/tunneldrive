@@ -24,6 +24,7 @@ import { loadSaved } from "./terminal/ai";
 import { AltScreen } from "./terminal/AltScreen";
 import { startSession } from "./terminal/sessions";
 import { restoreTabs } from "./terminal/tabs";
+import { watchForUpdates } from "./terminal/update";
 import { useTerminalSize } from "./terminal/useTerminalSize";
 import { loadWorkflows } from "./terminal/workflows";
 
@@ -148,6 +149,7 @@ export default function App() {
     loadSaved();
     loadWorkflows();
     restoreTabs();
+    watchForUpdates();
   }, []);
   useAskShortcut();
   useTabShortcuts();

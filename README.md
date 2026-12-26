@@ -116,6 +116,8 @@ brew install --cask tunneldrive
 
 or download a `.dmg` (macOS) or an `.AppImage`, `.deb` or `.rpm` (Linux) from [Releases](https://github.com/shubhranka/tunneldrive/releases).
 
+The app checks for new versions when it starts and every few hours, downloads them in the background, and offers a restart in the tab bar.
+
 To build it from source, you need [Node.js](https://nodejs.org) 22 or later, [Rust](https://rustup.rs) (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```sh

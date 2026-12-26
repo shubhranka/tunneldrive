@@ -5,7 +5,7 @@ import { useNow } from "../lib/useNow";
 import { useTerminal } from "../state/terminal";
 import { useBlockOutput } from "../terminal/blockScreen";
 import { suggestFix } from "../terminal/fix";
-import { runCommand, sendInput } from "../terminal/sessions";
+import { runCommand, stopCommand } from "../terminal/sessions";
 import type { Block as BlockData } from "../types";
 import { AnsiSegments } from "./AnsiText";
 import styles from "./Block.module.css";
@@ -90,11 +90,11 @@ export const Block = memo(function Block({ block, tabId, canRerun, selected }: P
         {running && (
           <button
             className={styles.stop}
-            title="Stop the command (Ctrl-C)"
-            onClick={() => sendInput(tabId, "\x03")}
+            title={block.stuck ? "It didn't stop when asked, so kill it" : "Stop the command"}
+            onClick={() => stopCommand(tabId, block.id)}
           >
             <StopIcon />
-            Stop
+            {block.stuck ? "Force stop" : "Stop"}
           </button>
         )}
         <Duration block={block} />
