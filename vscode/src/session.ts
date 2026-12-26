@@ -32,6 +32,7 @@ import {
   type AgentStepResult,
   type AiEvent,
   type ChatMessage,
+  type Completion,
   type ContextChips,
   type Cwd,
   type FixEvent,
@@ -48,6 +49,7 @@ import {
   errorLine,
   fixAction,
   fixCard,
+  matchList,
   note,
   prompt,
   rowsOf,
@@ -351,9 +353,12 @@ export class TerminalSession {
         this.draw();
         break;
       case "tab":
-        if (this.fix?.status === "ready" && fixAction(this.fix.fix)) {
+        // The fix and the answer's command are only offered on an empty line.
+        if (this.editor.buffer) {
+          void this.completePath();
+        } else if (this.fix?.status === "ready" && fixAction(this.fix.fix)) {
           void this.applyFix();
-        } else if (this.answerCommand && !this.editor.buffer) {
+        } else if (this.answerCommand) {
           this.editor.buffer = this.answerCommand;
           this.editor.cursor = this.answerCommand.length;
           this.draw();
@@ -367,6 +372,27 @@ export class TerminalSession {
         this.cancelSuggest();
         this.draw();
         break;
+    }
+  }
+
+  /** Completes the file or folder name before the cursor, or lists the matches. */
+  private async completePath(): Promise<void> {
+    const { buffer, cursor } = this.editor;
+    if (!this.cwd || buffer.trimStart().startsWith("?")) return;
+    const input = buffer.slice(0, cursor);
+    const done = await this.sidecar
+      ?.call<Completion | null>("path_complete", { input, cwd: this.cwd.path })
+      .catch(() => null);
+    // Dropped if the line changed meanwhile.
+    if (!done || this.phase !== "idle") return;
+    if (this.editor.buffer !== buffer || this.editor.cursor !== cursor) return;
+    if (done.input !== input) {
+      this.editor.buffer = done.input + buffer.slice(cursor);
+      this.editor.cursor = done.input.length;
+      this.updateGhost();
+      this.draw();
+    } else if (done.matches.length > 1) {
+      this.insertAbove(matchList(done.matches, this.cols));
     }
   }
 
@@ -554,14 +580,13 @@ export class TerminalSession {
       }
     }
     const command = fix.command ?? (fix.edits.length ? block.command : null);
-    if (!command || this.phase !== "idle") return this.draw();
-    // Show it as if typed, then run it.
-    this.editor.buffer = command;
-    this.editor.cursor = command.length;
-    this.editor.ghost = "";
-    this.host.write(this.editor.finish(this.promptText(), this.cols));
-    this.editor.reset();
-    this.run(command);
+    // Leave it on the input line for Enter to run, unless something was typed meanwhile.
+    if (command && this.phase === "idle" && !this.editor.buffer) {
+      this.editor.buffer = command;
+      this.editor.cursor = command.length;
+      this.editor.ghost = "";
+    }
+    this.draw();
   }
 
   // --- Ask AI -----------------------------------------------------------------

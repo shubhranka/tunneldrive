@@ -97,6 +97,7 @@ args! {
     PtyResize { session_id: String, cols: u16, rows: u16 }
     Session { session_id: String }
     ShellContext { session_id: String, cwd: String }
+    PathComplete { input: String, cwd: String }
     Limit { limit: usize }
     Command { command: String }
     Id { id: String }
@@ -183,6 +184,10 @@ fn call(ctx: &Ctx, cmd: &str, args: Value, channel: Option<u64>) -> Result<Optio
             let a: ShellContext = parse(args)?;
             let core = core.clone();
             ctx.later(async move { pty::shell_context(&core.pty, a.session_id, a.cwd).await })
+        }
+        "path_complete" => {
+            let a: PathComplete = parse(args)?;
+            ctx.later(tunneldrive_core::complete::path_complete(a.input, a.cwd))
         }
         "history_load" => now(store::history_load(
             &core.store,

@@ -142,7 +142,28 @@ test("ghost text from history; Tab takes it", async (t) => {
   assert.equal(sidecar.sent("pty_write")[0].args.data, "\x1b[200~git status\x1b[201~\r");
 });
 
-test("suggests a fix after a failure, and Tab applies it and reruns", async (t) => {
+test("Tab completes a path, then lists the matches", async (t) => {
+  const { sidecar, session, screen, flush } = await start(t);
+  sidecar.replies.path_complete = { input: "go run internal/", matches: ["internal/"] };
+  session.handleInput("go run int\t");
+  await flush();
+  assert.deepEqual(sidecar.sent("path_complete")[0].args, { input: "go run int", cwd: cwd.path });
+  assert.match(screen(), /go run internal\/\r$/);
+
+  sidecar.replies.path_complete = { input: "go run internal/", matches: ["a.go", "b.go"] };
+  session.handleInput("\t");
+  await flush();
+  assert.match(screen(), /a\.go {2}b\.go\r\n\r~\/app ❯ go run internal\/\r$/);
+
+  // An answer for a line that has changed since is dropped.
+  sidecar.replies.path_complete = { input: "go run internal/x", matches: ["x"] };
+  session.handleInput("\t");
+  session.handleInput("y\r");
+  await flush();
+  assert.equal(sidecar.sent("pty_write")[0].args.data, "\x1b[200~go run internal/y\x1b[201~\r");
+});
+
+test("suggests a fix after a failure, and Tab applies it without running anything", async (t) => {
   const { sidecar, session, screen, flush } = await start(t);
   session.handleInput("npm run build\r");
   sidecar.shell(
@@ -176,7 +197,7 @@ test("suggests a fix after a failure, and Tab applies it and reruns", async (t) 
   });
   const card = screen();
   assert.match(card, /╭─ ✦ Suggested fix\r\n│ foo isn't imported\./);
-  assert.ok(card.endsWith("~/app ❯ ⇥ apply fix and rerun\r"), JSON.stringify(card));
+  assert.ok(card.endsWith("~/app ❯ ⇥ apply fix\r"), JSON.stringify(card));
 
   session.handleInput("\t");
   await flush();
@@ -184,12 +205,18 @@ test("suggests a fix after a failure, and Tab applies it and reruns", async (t) 
     cwd: "/home/me/app",
     edits: [{ path: "src/a.ts", old: "foo()", new: "import foo;\nfoo()" }],
   });
-  // No command in the fix, so the failed one reruns.
-  assert.equal(sidecar.sent("pty_write").at(-1)!.args.data, "\x1b[200~npm run build\x1b[201~\r");
-  assert.match(screen(), /✓ Applied to 1 file/);
+  // No command in the fix, so the failed one is ready to rerun, but only Enter runs it.
+  assert.equal(sidecar.sent("pty_write").length, 1);
+  const applied = screen();
+  assert.match(applied, /✓ Applied to 1 file/);
+  assert.ok(applied.endsWith("~/app ❯ npm run build\r"), JSON.stringify(applied));
 
   assert.equal(await session.undoFix(), "Fix undone.");
   assert.deepEqual(sidecar.sent("fix_undo")[0].args, { backup: "backup-1" });
+
+  session.handleInput("\r");
+  assert.equal(sidecar.sent("pty_write").length, 2);
+  assert.equal(sidecar.sent("pty_write")[1].args.data, "\x1b[200~npm run build\x1b[201~\r");
 });
 
 async function adviceOnly(t: TestContext) {

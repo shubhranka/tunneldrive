@@ -142,6 +142,7 @@ TunnelDrive is developed and tested on macOS. Linux should work. Windows isn't s
 | ⌘Enter      | Start an agent task                    |
 | Shift-Enter | New line                               |
 | Tab / Esc   | Accept / dismiss the suggestion        |
+| Tab         | Complete a file or folder name         |
 | ↑ / ↓       | Command history                        |
 
 On Linux, use Ctrl+Shift instead of ⌘ for the tab and palette shortcuts.

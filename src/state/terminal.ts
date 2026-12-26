@@ -22,6 +22,8 @@ type TerminalState = {
   input: string;
   /** Ghost-text continuation of `input`; empty when there is none. */
   suggestion: string;
+  /** File names Tab could complete to, listed under the input. */
+  completions: string[];
   /** Commands run this session, oldest first. */
   history: string[];
   /** Position while browsing history with ↑/↓; null when not browsing. */
@@ -97,6 +99,7 @@ export const useTerminal = create<TerminalState>((set) => ({
   mode: "cmd",
   input: live ? "" : mockInput,
   suggestion: live ? "" : mockSuggestion,
+  completions: [],
   history: [],
   historyIndex: null,
   accent: ACCENTS[0],
@@ -146,8 +149,9 @@ export const useTerminal = create<TerminalState>((set) => ({
   setRenamingTab: (renamingTabId) => set({ renamingTabId }),
   setMode: (mode) => set({ mode }),
   // Any edit invalidates the suggestion; terminal/suggest.ts looks for a new one.
-  setInput: (input) => set({ input, suggestion: "", historyIndex: null }),
-  acceptSuggestion: () => set((s) => ({ input: s.input + s.suggestion, suggestion: "" })),
+  setInput: (input) => set({ input, suggestion: "", completions: [], historyIndex: null }),
+  acceptSuggestion: () =>
+    set((s) => ({ input: s.input + s.suggestion, suggestion: "", completions: [] })),
   dismissSuggestion: () => set({ suggestion: "" }),
   pushHistory: (command) =>
     set((s) => ({
@@ -158,15 +162,15 @@ export const useTerminal = create<TerminalState>((set) => ({
     set((s) => {
       if (s.history.length === 0) return {};
       const i = s.historyIndex === null ? s.history.length - 1 : Math.max(0, s.historyIndex - 1);
-      return { historyIndex: i, input: s.history[i], suggestion: "" };
+      return { historyIndex: i, input: s.history[i], suggestion: "", completions: [] };
     }),
   historyNext: () =>
     set((s) => {
       if (s.historyIndex === null) return {};
       const i = s.historyIndex + 1;
       return i >= s.history.length
-        ? { historyIndex: null, input: "" }
-        : { historyIndex: i, input: s.history[i] };
+        ? { historyIndex: null, input: "", completions: [] }
+        : { historyIndex: i, input: s.history[i], completions: [] };
     }),
   dismissFix: (blockId) =>
     set((s) => ({

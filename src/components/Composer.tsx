@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { selectActiveTab, useTerminal } from "../state/terminal";
 import { startAgent } from "../terminal/agent";
 import { askAi } from "../terminal/ai";
+import { completePath } from "../terminal/complete";
 import { restartSession, runCommand, sendInput } from "../terminal/sessions";
 import { dismissSuggestion, suggestFor } from "../terminal/suggest";
 import type { InputMode, SessionStatus } from "../types";
@@ -30,7 +31,7 @@ const ASK_HINT = "Enter asks · ⌘Enter lets the agent do it · ⌘I attaches t
 
 const HINT: Record<SessionStatus, string> = {
   starting: "",
-  ready: "Tab accepts suggestion · Shift-Enter adds a line · ⌘I asks AI about the last block",
+  ready: "Tab completes · Shift-Enter adds a line · ⌘I asks AI about the last block",
   running: "Enter sends input · Ctrl-C interrupts",
   exited: "",
 };
@@ -40,6 +41,7 @@ export function Composer() {
   const mode = useTerminal((s) => s.mode);
   const input = useTerminal((s) => s.input);
   const suggestion = useTerminal((s) => s.suggestion);
+  const completions = useTerminal((s) => s.completions);
   const setMode = useTerminal((s) => s.setMode);
   const setInput = useTerminal((s) => s.setInput);
   const acceptSuggestion = useTerminal((s) => s.acceptSuggestion);
@@ -106,6 +108,18 @@ export function Composer() {
     } else if (e.key === "Tab" && suggestion) {
       e.preventDefault();
       acceptSuggestion();
+    } else if (e.key === "Tab" && !e.shiftKey && browsing && input.trim()) {
+      e.preventDefault();
+      if (selectionStart !== selectionEnd) return;
+      const field = e.currentTarget;
+      void completePath(tab.id, selectionStart).then((cursor) => {
+        // Setting the text moves the cursor to the end; put it back once rendered.
+        if (cursor !== null) {
+          requestAnimationFrame(() => field.setSelectionRange(cursor, cursor));
+        }
+      });
+    } else if (e.key === "Escape" && completions.length > 0) {
+      useTerminal.setState({ completions: [] });
     } else if (e.key === "Escape" && suggestion) {
       dismissSuggestion();
     } else if (e.key === "Escape" && mode === "ask") {
@@ -189,6 +203,14 @@ export function Composer() {
           onKeyDown={onKeyDown}
         />
       </div>
+
+      {mode === "cmd" && completions.length > 0 && (
+        <ul aria-label="Matching files" className={styles.completions}>
+          {completions.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
+      )}
 
       <div className={styles.footer}>
         <div role="group" aria-label="Input mode" className={styles.toggle}>

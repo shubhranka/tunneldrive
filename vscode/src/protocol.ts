@@ -19,6 +19,9 @@ export type ContextChips = {
   runtime?: string | null;
 };
 
+/** Tab completion of a path: the completed input and every match (folders end in `/`). */
+export type Completion = { input: string; matches: string[] };
+
 export type FileEdit = { path: string; old: string; new: string };
 
 export type SuggestedFix = {

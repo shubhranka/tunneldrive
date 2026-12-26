@@ -50,10 +50,10 @@ test("fix card shows the explanation, the diff and the keys", () => {
     '│ + import { foo } from "./foo";',
     "│ + bar()",
     "│ $ npm run build",
-    "╰─ ⇥ apply fix and rerun · ? explain · esc dismiss",
+    "╰─ ⇥ apply fix · ? explain · esc dismiss",
     "",
   ]);
-  assert.equal(fixAction({ ...fix, edits: [] }), "run it");
+  assert.equal(fixAction({ ...fix, edits: [] }), "insert command");
   assert.equal(fixAction({ ...fix, edits: [], command: null }), null);
 });
 

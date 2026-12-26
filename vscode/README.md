@@ -13,19 +13,19 @@ src/a.ts:3 error TS2304: Cannot find name 'foo'.
 │ src/a.ts
 │ - bar()
 │ + import { foo } from "./foo";
-╰─ ⇥ apply fix and rerun · ? explain · esc dismiss
-~/app git:(main) ❯ ⇥ apply fix and rerun
+╰─ ⇥ apply fix · ? explain · esc dismiss
+~/app git:(main) ❯ ⇥ apply fix
 ```
 
 ## What it does
 
-- **Suggests a fix when a command fails.** Press Tab to apply it and rerun the command, or Esc to dismiss it. Changed files are backed up first; **TunnelDrive: Undo Last Fix** restores them.
+- **Suggests a fix when a command fails.** Press Tab to apply it, or Esc to dismiss it. The command to run next is then on the input line; nothing runs until you press Enter. Changed files are backed up first; **TunnelDrive: Undo Last Fix** restores them.
 - **Answers questions.** Type `?` and a question, then Enter. A `?` on its own asks why the last command failed. If the answer suggests a command, Tab on an empty line inserts it, and Enter runs it.
 - **Does tasks for you.** Type `??` and a task, such as `?? make the failing test pass`. The AI works one step at a time: each step shows its reasoning and the command or file edits it wants to make, and waits for you. Enter runs or applies it, `s` skips it, Esc stops the task. Press `a` to let it run safe steps without asking; commands that look destructive (`rm -rf`, `sudo`, force pushes and the like) always ask. Edited files are backed up, and **TunnelDrive: Undo Last Fix** restores the latest ones. A `??` on its own fixes whatever went wrong with the last command.
-- **Completes commands as you type.** Suggestions come from your history first, then from the AI. Tab or → takes one.
+- **Completes commands as you type.** Suggestions come from your history first, then from the AI. Tab or → takes one. With no suggestion showing, Tab completes file and folder names.
 - **Shows a status line** after a command that failed or took a second or more.
 
-While a command runs, your keys go straight to the shell, so interactive programs, vim and less work as usual. At the prompt, TunnelDrive edits the line itself, so your shell's own Tab completion and Ctrl-R aren't available there.
+While a command runs, your keys go straight to the shell, so interactive programs, vim and less work as usual. At the prompt, TunnelDrive edits the line itself, so your shell's own completions (such as git branches) and Ctrl-R aren't available there.
 
 ## Setting up the AI
 

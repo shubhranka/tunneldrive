@@ -55,6 +55,13 @@ export function shellContext(sessionId: string, cwd: string): Promise<ContextChi
   return invoke("shell_context", { sessionId, cwd });
 }
 
+/** `input` with its last word completed as a path, and every match (folders end in `/`). */
+export type Completion = { input: string; matches: string[] };
+
+export function pathComplete(input: string, cwd: string): Promise<Completion | null> {
+  return invoke("path_complete", { input, cwd });
+}
+
 // --- History and saved answers ---------------------------------------------
 
 export function historyLoad(limit: number): Promise<string[]> {

@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod ai;
+pub mod complete;
 pub mod context;
 pub mod fix;
 mod parser;

@@ -8,6 +8,7 @@ use tunneldrive_core::ai::commands::{
     SuggestEvent, SuggestRequest,
 };
 use tunneldrive_core::ai::{AiSettings, ProviderKind};
+use tunneldrive_core::complete::{self, Completion};
 use tunneldrive_core::context::ShellContext;
 use tunneldrive_core::fix::Edit;
 use tunneldrive_core::pty::{self, PtyEvent};
@@ -55,6 +56,11 @@ async fn shell_context(
     cwd: String,
 ) -> Res<ShellContext> {
     pty::shell_context(&core.pty, session_id, cwd).await
+}
+
+#[tauri::command]
+async fn path_complete(input: String, cwd: String) -> Res<Option<Completion>> {
+    complete::path_complete(input, cwd).await
 }
 
 #[tauri::command]
@@ -194,6 +200,7 @@ pub fn run() {
             pty_resize,
             pty_kill,
             shell_context,
+            path_complete,
             history_load,
             history_add,
             asks_recent,

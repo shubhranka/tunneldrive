@@ -28,6 +28,28 @@ export function formatDuration(ms: number): string {
   return `${minutes}m ${Math.round((ms % 60_000) / 1000)}s`;
 }
 
+/** How many matches Tab lists before saying how many more there are. */
+const LISTED = 100;
+
+/** Tab completion's matches in columns, like `ls`. */
+export function matchList(matches: string[], cols: number): string {
+  const shown = matches.slice(0, LISTED);
+  const column = Math.max(...shown.map(width)) + 2;
+  const perRow = Math.max(1, Math.floor(cols / column));
+  const rows = Math.ceil(shown.length / perRow);
+  let out = "";
+  for (let r = 0; r < rows; r++) {
+    const row = shown.filter((_, i) => i % rows === r);
+    out +=
+      row
+        .map((m) => m + " ".repeat(column - width(m)))
+        .join("")
+        .trimEnd() + "\r\n";
+  }
+  const more = matches.length - shown.length;
+  return more > 0 ? out + note(`…and ${more} more`) : out;
+}
+
 /** `✗ exit 1 · 1.2s` after a failure, `✓ 3.4s` after a slow success, else nothing. */
 export function statusLine(exitCode: number | null, ms: number): string {
   if (exitCode !== null && exitCode !== 0) {
@@ -58,12 +80,12 @@ export function wrap(text: string, max: number): string[] {
 }
 
 /**
- * What Tab does with a fix: write the edits and run its command (or rerun the
- * failed one), just run its command, or nothing.
+ * What Tab does with a fix: write the edits, put its command on the input line,
+ * or nothing. It never runs anything; that takes Enter.
  */
 export function fixAction(fix: SuggestedFix): string | null {
-  if (fix.edits.length) return "apply fix and rerun";
-  return fix.command ? "run it" : null;
+  if (fix.edits.length) return "apply fix";
+  return fix.command ? "insert command" : null;
 }
 
 /** Each edit's path, then its removed and added lines. */
