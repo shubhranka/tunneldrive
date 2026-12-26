@@ -19,7 +19,7 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: shubhranka/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
